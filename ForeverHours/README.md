@@ -1,54 +1,57 @@
 # ForeverHours — created by Baj
 
-Auction house gold-making for **World of Warcraft: Forever**. Everything runs inside the game. You don't need any app, website or download.
+Make gold on the **World of Warcraft: Forever** auction house. ForeverHours learns your auction house's prices while you play and tells you what to buy, what to sell, and when. Everything runs inside the game, with no apps or websites.
 
 ## Install
 1. Extract the zip into `World of Warcraft\_forever_\Interface\AddOns` (you should get an `AddOns\ForeverHours` folder).
-2. In game, type `/reload` (or restart the game).
+2. In game, type `/reload`.
 3. Type `/fh`.
 
-## Use
-Open the auction house and press **Scan**. Blizzard allows one full scan per 15 minutes per account. Everything you browse is recorded too. Scan at different times of day over a few days, and the best buy and sell hours start to appear.
+## Start
+Open the auction house and press **Scan** (Blizzard allows one full scan every 15 minutes). Everything you browse is learned too. The **Help** tab has a short checklist and the best times to scan next. After a few days of scanning at different times, ForeverHours knows the best hours to buy and sell.
 
-| Tab | What it does |
+ForeverHours works out which auction house you're using from the character you're on: region, ruleset (Normal, PvP, RP, RP-PvP, Hardcore) and faction. It also detects the neutral **Blackwater** AH (Booty Bay, Gadgetzan, Everlook) from the auctioneer you talk to. Each one is its own market with its own prices.
+
+## Tabs
+| Tab | What it shows |
 |---|---|
-| **Deals** | Listings to snipe now: resell at the usual price with profit after the AH cut, or sell to a vendor for more than they cost. Click a row to search for it. Buying is always your own click. |
-| **Buy** | Cheap right now, or usually cheap within the next few hours. |
-| **Sell** | Your bags: what each item is worth, a suggested posting price, and whether to post now, wait for a better hour, or vendor it. |
-| **Farm** | Items worth farming: usual price × how many leave the AH per day, plus the best hour to sell. |
-| **Flip** | Buy at the item's cheapest hour and sell at its dearest, with profit after the AH cut. |
-| **Status** | Your history, settings and commands. |
+| **Deals** | Cheap listings you can buy now and resell for a profit after the AH fee, or sell to a vendor for more than they cost. Click a row to find it in the AH. You always do the buying. |
+| **Shopping list** | Items you starred: whether they're cheap now, or when they usually are. |
+| **My Bags** | What your bags are worth, the price to post at, and whether to post now, wait for a better hour, hold, or sell to a vendor. It also warns when someone has undercut one of your auctions. |
+| **Farming** | Items worth gathering: what you'd make a day, and the best hour to sell. |
+| **Help** | Your auction house, the getting-started checklist, and tips. |
 
-**Sniper:** with the AH open, the sniper searches your watched items (click the star on a row) first, then your most valuable items, one every 3 seconds. It beeps on new deals and pauses while you search yourself.
+**Sniper:** with the AH open, the sniper searches your starred items first, then valuable ones, one every 3 seconds. It beeps when it finds a new deal. Your AH list changes as it searches, and it pauses while you use the AH yourself.
 
-**Where to find it:** a ForeverHours button sits under the auction house window. The window docks beside the AH. There's also a minimap button (drag to move) and an entry in the addon menu by the minimap.
+**Selling:** when you put an item in Blizzard's sell window, ForeverHours suggests a price and how fast it should sell. **Use** fills in the price; you still click Post.
 
-Every row shows the item's cheapest hour, dearest hour and the gap between them, in your local time. The colour strip shows the next 24 hours: green is cheap, red is expensive, grey means no data yet. Item tooltips show the same information.
+The bar under an item shows the next 24 hours: **blue = cheap, orange = pricey**. All times are your local time.
 
-## How profit is counted
-Profits assume you sell about 3% under the usual price and pay the AH cut. They also subtract the deposit you're likely to lose on listings that don't sell. The deposit comes from the game where it can tell us, otherwise it's estimated from the vendor price. Deals only count as many units as the market takes in about two days. Random-suffix gear ("of the Eagle" vs "of the Monkey") is priced separately.
+`/fh advanced` adds a **Flip** tab (buy at the cheap hour, resell at the pricey hour) and shows the settings. `/fh help all` lists every command.
 
-Best hours are adjusted for price trends (a price rising all week doesn't make late hours look expensive). They are also pulled toward normal until many days are seen, so a few noisy days can't fake a big swing. Each item shows a high, medium or low confidence rating.
+## How it counts profit
+- It assumes you post a little under the cheapest listing, and it never uses a price higher than recent prices, so falling markets don't look like bargains.
+- It takes off the AH fee (5%, Blackwater 15%) and the deposit you'd lose on listings that don't sell.
+- It only counts as many units as the market buys in about two days. Items that would take more than about 5 days to sell are left out.
+- Your own auctions are never counted as competition.
+- Random-suffix gear ("of the Eagle" vs "of the Monkey") is priced separately.
+- Best hours are adjusted for price trends and kept cautious until many days are seen. Items with few sightings say so.
 
 ## Good to know
-- History starts empty. Usual prices need sightings from 5 different clock hours. Best hours need each hour seen on 3 different days. Sales speed (Farm) needs two full scans less than 2 hours apart. The addon tells you what's missing.
-- Each auction house is its own market: your faction AH per ruleset, and Blackwater (Booty Bay, Gadgetzan, Everlook), which has a 15% cut instead of 5%. Neutral-AH detection uses English zone names. On other client languages, use `/fh cut 15` at Blackwater.
-- Prices are what your scans saw, not promises. "Leaving the AH" counts sales but also cancelled and expired auctions.
-- History is saved when you log out or `/reload` (SavedVariables `ForeverHoursDB`). 14 days are used for prices and hour patterns, and items not seen for 21 days are removed.
-
-`/fh help` lists all commands.
+- Prices are what your scans saw, not promises. "Sells per day" counts auctions that disappeared, which includes cancelled and expired ones.
+- History is saved when you log out or `/reload`. The last 14 days are used, and items not seen for 21 days are forgotten. `/fh reset` forgets the current auction house.
+- The deposit is the game's own number where it gives one; otherwise it's estimated from the vendor price.
 
 ## Changelog
-**1.1.0**
-- Random-suffix gear is priced separately.
-- Best hours are adjusted for trends and for small samples, with confidence ratings.
-- Profit now counts undercutting, deposit risk and how much the market can absorb.
-- Posting-price suggestions on the Sell tab.
-- Smarter sniper: watched items first, pauses while you search, respects the AH's search limits.
-- AH button, docking beside the AH, minimap button, addon-menu entry.
-- Getting-started checklist with the best times to scan next.
-- Colour-blind-safe hour strip (blue = cheap, orange = dear).
-- Window position is saved; Escape no longer stops the sniper.
-- Layout fixes; smooth recalculation on big auction houses.
+**1.2.0**
+- Deals price your resale against the cheapest listing you'd really compete with, and use the lower of recent and 14-day prices. A ↑/↓ trend is shown.
+- Your own auctions are ignored as competition. New undercut alerts in My Bags.
+- "Sells in ~N days" estimates; markets that are too slow are left out or marked "hold".
+- Price helper in the AH sell window.
+- Simpler tabs: Deals · Shopping list · My Bags · Farming · Help. Flip moved to `/fh advanced`. Plainer wording throughout.
+- Blackwater detected from the auctioneer, so it works in every language. The ruleset is re-checked each AH visit.
+- Fixes: scans interrupted by closing the AH are discarded, the sniper can't run twice and pauses while you're in an item, the deposit is per auction house, the Help tab fits the window, the minimap button sits on the minimap edge, and login is faster.
+
+**1.1.0**: separate prices for gear variants, best hours with confidence, realistic profit, posting prices, sniper, AH button, docking, minimap button, getting-started checklist, colour-blind-safe bar.
 
 **1.0.0**: first release.
