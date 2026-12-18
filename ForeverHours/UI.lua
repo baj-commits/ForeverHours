@@ -2,8 +2,11 @@
 local ADDON, ns = ...
 
 local floor, format = math.floor, string.format
-local W, H = 740, 540
-local ROW_H, ROWS = 50, 8
+local W, H = 740, 560
+local ROW_H, ROWS = 50, 7
+ns.ICON = "Interface\\AddOns\\ForeverHours\\Media\\ForeverHours"
+ns.ICON_ROUND = "Interface\\AddOns\\ForeverHours\\Media\\ForeverHoursRound"
+ns.LOGO = "Interface\\AddOns\\ForeverHours\\Media\\ForeverHoursLogo"
 local ACCENT = { 0.31, 0.76, 0.97 }
 local GOOD, BAD, WARN, DIM = "|cff5fd38d", "|cffff7a6b", "|cffffc857", "|cff8a93a3"
 
@@ -31,7 +34,8 @@ end
 
 local function HourText(h, now) return (ns.HourLabel(h, now)) end
 
-local function ItemData(id)
+local function ItemData(key)
+  local id = ns.ItemIDOf(key)
   local name, _, quality
   if C_Item and C_Item.GetItemInfo then name, _, quality = C_Item.GetItemInfo(id) end
   local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
@@ -41,6 +45,7 @@ local function ItemData(id)
     ns.waitingItems = true
   end
   local col = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+  if name then name = ns.ItemName(key) or name end
   return name or ("Item " .. id), icon or 134400, col
 end
 
@@ -70,7 +75,7 @@ local function MakeHourStrip(parent)
   strip.cells = {}
   for i = 0, 23 do
     local c = Tex(strip, "ARTWORK", 0.2, 0.22, 0.26, 1)
-    c:SetSize(6, i == 0 and 8 or 6)
+    c:SetSize(6, i == 0 and 10 or 6)   -- the taller first cell is "now"
     c:SetPoint("LEFT", i * 7, 0)
     strip.cells[i] = c
   end
@@ -84,8 +89,9 @@ local function PaintStrip(strip, s, now)
     local c = strip.cells[i]
     if p then
       local d = math.max(-20, math.min(20, p - 100)) / 20  -- -1 cheap .. +1 dear
-      if d < 0 then c:SetColorTexture(0.30 + 0.05 * d, 0.62 - 0.25 * d, 0.40, 1)
-      else c:SetColorTexture(0.55 + 0.4 * d, 0.55 - 0.25 * d, 0.30, 1) end
+      -- colour-blind-safe: blue = cheap, orange = dear
+      if d < 0 then c:SetColorTexture(0.35 + 0.25 * d, 0.55 - 0.05 * d, 0.70 - 0.25 * d, 1)
+      else c:SetColorTexture(0.55 + 0.4 * d, 0.50 + 0.05 * d, 0.40 - 0.25 * d, 1) end
     else
       c:SetColorTexture(0.2, 0.22, 0.26, 1)
     end
@@ -96,8 +102,9 @@ local function RowTooltip(row)
   local r = row.data
   if not r then return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  if GameTooltip.SetItemByID then GameTooltip:SetItemByID(r.id) end
+  if GameTooltip.SetItemByID then GameTooltip:SetItemByID(ns.ItemIDOf(r.id)) end
   ns.AddHourLines(GameTooltip, r.id, true)
+  GameTooltip:AddLine("|cff8a93a3Click: search the AH  ·  star: watch  ·  Shift-click: link|r")
   GameTooltip:Show()
 end
 
@@ -122,11 +129,11 @@ local function CreateRow(parent, i)
 
   row.name = Font(row, 13)
   row.name:SetPoint("TOPLEFT", row.iconBorder, "TOPRIGHT", 10, -1)
-  row.name:SetWidth(300)
+  row.name:SetWidth(330)
   row.name:SetWordWrap(false)
   row.line2 = Font(row, 11)
   row.line2:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
-  row.line2:SetWidth(430)
+  row.line2:SetWidth(330)
   row.line2:SetWordWrap(false)
   row.strip = MakeHourStrip(row)
   row.strip:SetPoint("BOTTOMLEFT", row.iconBorder, "BOTTOMRIGHT", 10, -1)
@@ -155,6 +162,25 @@ local function CreateRow(parent, i)
   row.find:SetScript("OnClick", function() if row.data then ns.SearchAH(row.data.id) end end)
   row.valueSub:ClearAllPoints()
   row.valueSub:SetPoint("RIGHT", row.find, "LEFT", -8, 0)
+  row.valueSub:SetWidth(270)
+  row.valueSub:SetWordWrap(false)
+  row.value:SetWidth(270)
+  row.value:SetWordWrap(false)
+  -- watch star
+  row.star = CreateFrame("Button", nil, row)
+  row.star:SetSize(16, 16)
+  row.star:SetPoint("TOPRIGHT", -14, -6)
+  row.star.t = Font(row.star, 14)
+  row.star.t:SetPoint("CENTER")
+  row.star:SetScript("OnClick", function() if row.data then ns.ToggleWatch(row.data.id) ns.Refresh() end end)
+  row.star:SetScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_LEFT")
+    GameTooltip:SetText("Watch: the sniper searches watched items first")
+    GameTooltip:Show()
+  end)
+  row.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  row.value:ClearAllPoints()
+  row.value:SetPoint("TOPRIGHT", row.star, "TOPLEFT", -6, -1)
 
   row:SetScript("OnEnter", RowTooltip)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -163,10 +189,10 @@ local function CreateRow(parent, i)
     if not r then return end
     if IsAltKeyDown and IsAltKeyDown() then
       local on = ns.ToggleWatch(r.id)
-      ns.Print((on and "watching " or "stopped watching ") .. (C_Item.GetItemInfo(r.id) or ("item " .. r.id)) .. " (the sniper searches watched items first).")
+      ns.Print((on and "watching " or "stopped watching ") .. (ns.ItemName(r.id) or ("item " .. r.id)) .. " (the sniper searches watched items first).")
       ns.Refresh()
     elseif IsModifiedClick and IsModifiedClick("CHATLINK") then
-      local _, link = C_Item.GetItemInfo(r.id)
+      local _, link = C_Item.GetItemInfo(ns.ItemIDOf(r.id))
       if link then ChatEdit_InsertLink(link) end
     else
       ns.SearchAH(r.id)
@@ -198,7 +224,8 @@ local function FillRow(row, r, now, stats)
   row:Show()
   local name, icon, col = ItemData(r.id)
   row.icon:SetTexture(icon)
-  row.name:SetText(name .. (ForeverHoursDB.watch[r.id] and "  |cffffc857(watched)|r" or ""))
+  row.name:SetText(name)
+  row.star.t:SetText(ForeverHoursDB.watch[r.id] and "|cffffc857*|r" or "|cff4a505c*|r")
   if col then
     row.name:SetTextColor(col.r, col.g, col.b)
     row.iconBorder:SetColorTexture(col.r * 0.8, col.g * 0.8, col.b * 0.8, 1)
@@ -214,21 +241,21 @@ local function FillRow(row, r, now, stats)
   else
     row.strip:Hide()
   end
-  row.stripNote:SetText(r.n and format("next 24 h from now · %d/24 hours known", r.n) or (s and "next 24 h from now" or ""))
-  row.find:SetShown(ns.ahOpen and true or false)
+  row.stripNote:SetText(s and format("next 24 h · %s", ns.ConfLabel(s.conf)) or "")
+  row.find:SetShown(true)
+  if ns.ahOpen then row.find:Enable() row.find.t:SetTextColor(1, 1, 1) else row.find:Disable() row.find.t:SetTextColor(0.45, 0.47, 0.5) end
 
   if active == "deals" then
     row.value:SetText(GOOD .. "+|r" .. Money(r.profit) .. DIM .. " profit|r")
-    local qty = r.exact and (r.qty .. "x") or "1+"
+    local qty = r.exact and (r.qty .. "x") or "1x"
     if r.vendor then
-      row.valueSub:SetText(format("buy %s at %s, %ssell to a vendor|r for %s each", qty, Money(r.price), GOOD, Money(r.vendorPrice)))
+      row.valueSub:SetText(format("%s at %s  >  %svendor|r %s", qty, Money(r.price), GOOD, Money(r.vendorPrice)))
     else
-      local sell = r.highH and format(" · best sell %s", HourText(r.highH, now)) or ""
-      local days = r.daysToSell and r.daysToSell > 3 and format(" · %s~%.0f days to sell|r", WARN, r.daysToSell) or ""
-      row.valueSub:SetText(format("buy %s at %s (%s) · resell %s after cut%s%s", qty, Money(r.price),
-        r.discount and Pct(100 - r.discount) or "?", Money(r.resale), sell, days))
+      local days = r.daysToSell and r.daysToSell > 3 and format("  %s~%.0fd|r", WARN, r.daysToSell) or ""
+      row.valueSub:SetText(format("%s at %s (%s)  >  net %s%s", qty, Money(r.price),
+        r.discount and Pct(100 - r.discount) or "?", Money(r.resale), days))
     end
-    row.stripNote:SetText(format("%s, %s", r.src, Ago(r.ts, now)))
+    row.stripNote:SetText(format("%s, %s · %s", r.src, Ago(r.ts, now), ns.ConfLabel(r.conf)))
   elseif active == "buy" then
     if r.cheapNow then
       row.value:SetText(GOOD .. "Buy now|r  " .. Money(r.nowPrice))
@@ -242,25 +269,50 @@ local function FillRow(row, r, now, stats)
   elseif active == "sell" then
     row.value:SetText(Money(r.value) .. DIM .. format(" for %d|r", r.count))
     local adv
-    if r.advice == "vendor" then adv = format("%sVendor it|r (%s each beats the AH after cut)", WARN, Money(r.vendorEach))
-    elseif r.advice == "now" then adv = GOOD .. "Post now|r - this is a dear hour"
-    elseif r.advice == "wait" then adv = format("%sPost at %s|r (%s)", WARN, HourText(r.adviceH, now), Pct(r.highPct))
-    else adv = "Post any time" end
-    local nowTxt = r.nowPrice and format(" · lowest now %s", Money(r.nowPrice)) or ""
-    row.valueSub:SetText(format("%s · usual %s%s", adv, Money(r.usual), nowTxt))
+    if r.advice == "vendor" then adv = format("%sVendor|r %s each", WARN, Money(r.vendorEach))
+    elseif r.advice == "now" then adv = GOOD .. "Post now|r at " .. Money(r.post)
+    elseif r.advice == "wait" then adv = format("%sPost at %s|r (%s), %s", WARN, HourText(r.adviceH, now), Pct(r.highPct), Money(r.post))
+    else adv = "Post at " .. Money(r.post) end
+    row.valueSub:SetText(adv)
+    row.stripNote:SetText(DIM .. (r.postWhy or "") .. "|r")
   elseif active == "farm" then
     row.value:SetText("~" .. Money(r.perDay) .. DIM .. " /day|r")
-    local sell = r.highH and format("sell at %s (%s)", HourText(r.highH, now), Pct(r.highPct)) or "sell hour: need more days"
-    row.valueSub:SetText(format("%s each · ~%s leave AH/day · %s", Money(r.usual), r.turn, sell))
+    local sell = r.highH and format(" · sell %s", HourText(r.highH, now)) or ""
+    row.valueSub:SetText(format("%s each · ~%s/day leave%s", Money(r.usual), r.turn, sell))
   elseif active == "flip" then
     row.value:SetText(GOOD .. "+|r" .. Money(r.net) .. DIM .. format(" /unit (%d%%)|r", r.netPct))
-    row.valueSub:SetText(format("buy %s %s, sell %s %s, after %d%% cut", HourText(r.lowH, now), Money(r.lowPrice),
-      HourText(r.highH, now), Money(r.highPrice), ns.CutPct()))
+    row.valueSub:SetText(format("buy %s %s  >  sell %s %s", HourText(r.lowH, now), Money(r.lowPrice),
+      HourText(r.highH, now), Money(r.highPrice)))
   end
+end
+
+-------------------------------------------------------------------- getting started
+local function Check(done, text) return (done and (GOOD .. "[x]|r ") or (DIM .. "[  ]|r ")) .. text end
+
+function ns.GettingStarted(sum, now)
+  local hoursOk = sum.hours >= ns.MIN_OBS_FOR_USUAL
+  local patOk = sum.readyHours >= ns.MIN_HOURS_FOR_PATTERN
+  local steps = {
+    Check(sum.hours > 0, "Open the auction house and press |cff4fc3f7Scan|r (or browse - everything you see is recorded)"),
+    Check(hoursOk, format("Usual prices: seen at %d different clock hours  (%d/%d)", ns.MIN_OBS_FOR_USUAL, min(sum.hours, ns.MIN_OBS_FOR_USUAL), ns.MIN_OBS_FOR_USUAL)),
+    Check(sum.turnReady, "Sales speed (Farm): two full scans less than 2 h apart - Scan, wait 15 min, Scan again"),
+    Check(patOk, format("Best buy/sell hours: %d hours of the day, each on %d different days  (%d/%d)",
+      ns.MIN_HOURS_FOR_PATTERN, ns.MIN_DAYS_PER_HOUR, min(sum.readyHours, ns.MIN_HOURS_FOR_PATTERN), ns.MIN_HOURS_FOR_PATTERN)),
+  }
+  local done = (sum.hours > 0 and 1 or 0) + (hoursOk and 1 or 0) + (sum.turnReady and 1 or 0) + (patOk and 1 or 0)
+  local fill = ns.HoursToFill(sum.hourCounts or {}, now, 5)
+  local L = { format("|cffffffffGetting started  %d/4|r", done), " " }
+  for _, l in ipairs(steps) do L[#L + 1] = l end
+  if #fill > 0 then
+    L[#L + 1] = " "
+    L[#L + 1] = DIM .. "Most useful times to scan next (your time):|r " .. table.concat(fill, ", ")
+  end
+  return table.concat(L, "\n"), done
 end
 
 -------------------------------------------------------------------- content
 local listCache = {}
+local statusLogo
 local notesText, headerSub, statusText, emptyText, scanBtn, snipeBtn, scrollThumb
 
 local INTRO = {
@@ -297,6 +349,8 @@ local function StatusBody(stats, sum, ctx)
   add("Ignore items under", Money(ctx.minPrice) .. "   /fh min 10s")
   add("Sniper sound", (ns.Setting("sound") and "on" or "off") .. "   /fh sound")
   L[#L + 1] = " "
+  L[#L + 1] = (ns.GettingStarted(sum, now))
+  L[#L + 1] = " "
   L[#L + 1] = DIM .. "Tips: scan at different times of day for a few days to unlock best hours. Two full scans under 2 h apart"
   L[#L + 1] = DIM .. "measure sales speed. Prices are what your scans saw, not promises. Hours are in your local time."
   return table.concat(L, "\n")
@@ -332,6 +386,7 @@ function ns.Refresh()
   elseif active == "sell" then intro = format(intro, Money(total or 0))
   elseif active == "flip" then intro = format(intro, ctx.cutPct, ctx.flipPct) end
   local lines = { intro }
+  if ns.crunching then lines[#lines + 1] = DIM .. "updating prices...|r" end
   if active ~= "deals" then for _, n in ipairs(notes) do lines[#lines + 1] = WARN .. n .. "|r" end end
   notesText:SetText(table.concat(lines, "\n"))
 
@@ -341,8 +396,10 @@ function ns.Refresh()
     list = {}
     statusText:SetText(StatusBody(stats, sum, ctx))
     statusText:Show()
+    statusLogo:Show()
   else
     statusText:Hide()
+    statusLogo:Hide()
     list = items or {}
   end
   local maxOff = max(0, #list - ROWS)
@@ -354,13 +411,15 @@ function ns.Refresh()
     if active == "deals" then
       why = ns.ahOpen and "No deals in the last 30 min. Press Scan (full scan) or Sniper, or browse categories."
         or "Open the auction house, then press Scan or Sniper."
-    elseif level == "none" then why = "Nothing yet - open the auction house and press Scan."
+    elseif level == "none" or level == "thin" or (level == "nohours" and (active == "buy" or active == "flip")) then
+      why = (ns.GettingStarted(sum, now))
     elseif active == "sell" then why = "Nothing in your bags that has price history yet."
     elseif active == "farm" and not ctx.hasTurnover then
       why = "Farm needs sales speed: make two full scans less than 2 hours apart (Scan, wait 15 min, Scan again)."
     elseif level == "thin" or level == "nohours" and (active == "flip") then why = "Not enough history for this list yet (see above)."
     else why = "Nothing matches right now. Try /fh pct 5 or /fh hours 6 for a wider net." end
     emptyText:SetText(why)
+    emptyText:SetJustifyH(why:find("Getting started") and "LEFT" or "CENTER")
     emptyText:Show()
   else
     emptyText:Hide()
@@ -387,7 +446,15 @@ function ns.Refresh()
   else
     local cd = ns.ScanCooldown()
     if cd > 0 then scanBtn:SetText(format("Scan in %d:%02d", floor(cd / 60), cd % 60)) scanBtn:Disable()
-    else scanBtn:SetText("Scan") scanBtn:Enable() end
+    else
+      scanBtn:SetText("Scan  (ready)")
+      scanBtn:Enable()
+    end
+  end
+  if ns.ahOpen and st == "idle" and ns.ScanCooldown() == 0 then
+    scanBtn.bg:SetColorTexture(0.37, 0.83, 0.55, 0.25 + 0.15 * math.abs(math.sin(GetTime and GetTime() * 3 or 0)))
+  else
+    scanBtn.bg:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.18)
   end
   if ns.sniper.active then
     snipeBtn:SetText("Stop sniper")
@@ -397,7 +464,7 @@ function ns.Refresh()
     snipeBtn.bg:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.18)
   end
   if ns.ahOpen then snipeBtn:Enable() else snipeBtn:Disable() end
-  frame.snipeInfo:SetText(ns.sniper.active and ns.sniper.current and (DIM .. "searching: |r" .. ns.sniper.current) or "")
+  frame.snipeInfo:SetText(ns.sniper.active and (DIM .. (ns.sniper.status or ("searching: " .. (ns.sniper.current or "..."))) .. "|r") or "")
 end
 
 local pending
@@ -450,14 +517,12 @@ end
 local function Build()
   frame = CreateFrame("Frame", "ForeverHoursFrame", UIParent)
   frame:SetSize(W, H)
-  frame:SetPoint("CENTER")
   frame:SetFrameStrata("HIGH")
   frame:SetClampedToScreen(true)
   frame:SetMovable(true)
   frame:EnableMouse(true)
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", frame.StartMoving)
-  frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   tinsert(UISpecialFrames, "ForeverHoursFrame")   -- Escape closes it
 
   local border = Tex(frame, "BACKGROUND", 0.24, 0.27, 0.32, 1) border:SetAllPoints()
@@ -468,8 +533,12 @@ local function Build()
   local accent = Tex(frame, "ARTWORK", ACCENT[1], ACCENT[2], ACCENT[3], 1)
   accent:SetPoint("TOPLEFT", 1, -1) accent:SetPoint("TOPRIGHT", -1, -1) accent:SetHeight(2)
 
+  local logo = frame:CreateTexture(nil, "ARTWORK")
+  logo:SetSize(28, 28)
+  logo:SetPoint("TOPLEFT", 12, -8)
+  logo:SetTexture(ns.ICON)
   local title = Font(frame, 17)
-  title:SetPoint("TOPLEFT", 16, -12)
+  title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
   title:SetText("|cff4fc3f7Forever|rHours")
   local by = Font(frame, 10)
   by:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
@@ -500,6 +569,9 @@ local function Build()
   notesText:SetPoint("TOPLEFT", 16, -82)
   notesText:SetPoint("TOPRIGHT", -16, -82)
   notesText:SetSpacing(3)
+  notesText:SetHeight(44)
+  if notesText.SetMaxLines then notesText:SetMaxLines(3) end
+  notesText:SetJustifyV("TOP")
   notesText:SetTextColor(0.78, 0.81, 0.86)
 
   local body = CreateFrame("Frame", nil, frame)
@@ -521,16 +593,22 @@ local function Build()
   scrollThumb = Tex(trackFrame, "OVERLAY", ACCENT[1], ACCENT[2], ACCENT[3], 0.6)
   scrollThumb:SetWidth(4)
 
+  statusLogo = body:CreateTexture(nil, "ARTWORK")
+  statusLogo:SetSize(128, 128)
+  statusLogo:SetPoint("TOPRIGHT", -12, -4)
+  statusLogo:SetTexture(ns.LOGO)
+  statusLogo:Hide()
   statusText = Font(body, 12)
   statusText:SetPoint("TOPLEFT", 10, -4)
-  statusText:SetPoint("TOPRIGHT", -10, -4)
+  statusText:SetPoint("TOPRIGHT", -150, -4)
   statusText:SetSpacing(4)
   statusText:SetTextColor(0.9, 0.92, 0.95)
   statusText:Hide()
 
   emptyText = Font(body, 13)
-  emptyText:SetPoint("TOPLEFT", 40, -60)
-  emptyText:SetPoint("TOPRIGHT", -40, -60)
+  emptyText:SetPoint("TOPLEFT", 40, -40)
+  emptyText:SetPoint("TOPRIGHT", -40, -40)
+  emptyText:SetSpacing(5)
   emptyText:SetJustifyH("CENTER")
   emptyText:SetTextColor(0.65, 0.68, 0.74)
 
@@ -544,24 +622,45 @@ local function Build()
   snipeBtn:SetScript("OnClick", ns.ToggleSniper)
   frame.snipeInfo = Font(frame, 10)
   frame.snipeInfo:SetPoint("LEFT", snipeBtn, "RIGHT", 10, 0)
-  frame.snipeInfo:SetWidth(190)
+  frame.snipeInfo:SetWidth(170)
   frame.snipeInfo:SetWordWrap(false)
   local legend = Font(frame, 10)
   legend:SetPoint("BOTTOMRIGHT", -14, 14)
   legend:SetJustifyH("RIGHT")
-  legend:SetText("Strip = next 24 h: |cff4fb36bcheap|r / |cffd9773fdear|r / grey no data  ·  /fh help")
+  legend:SetText("Strip = next 24 h:  |cff4f8fd0cheap|r  |cffe08a3adear|r  grey = no data  ·  /fh help")
   legend:SetTextColor(0.55, 0.58, 0.64)
 
   frame:SetScript("OnShow", function() ns.Refresh() end)
-  frame:SetScript("OnHide", function() if ns.sniper.active then ns.sniper.active = false end end)
+  frame:SetScript("OnDragStop", function(f)
+    f:StopMovingOrSizing()
+    local point, _, rel, x, y = f:GetPoint()
+    ForeverHoursDB.pos = { point, rel, x, y }
+    ForeverHoursDB.settings.dock = false   -- you moved it: stop docking to the AH
+  end)
   C_Timer.NewTicker(1, function()
     if frame:IsShown() and (ns.scan.state ~= "idle" or ns.ahOpen or ns.waitingItems) then ns.Refresh() end
   end)
   frame:Hide()
 end
 
+local function Place()
+  frame:ClearAllPoints()
+  local ah = AuctionHouseFrame
+  if ns.ahOpen and ns.Setting("dock") and ah and ah.IsShown and ah:IsShown() and ah.GetRight and ah:GetRight() then
+    local right = ah:GetRight() * ah:GetEffectiveScale()
+    local room = UIParent:GetRight() * UIParent:GetEffectiveScale()
+    if right + W * frame:GetEffectiveScale() + 8 <= room then
+      frame:SetPoint("TOPLEFT", ah, "TOPRIGHT", 6, 0)
+      return
+    end
+  end
+  local p = ForeverHoursDB.pos
+  if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint("CENTER") end
+end
+
 function ns.Show(tab)
   if not frame then Build() end
+  Place()
   if tab then active = tab offset = 0 end
   frame:Show()
   ns.Refresh()
@@ -571,10 +670,100 @@ function ns.Toggle()
   if frame and frame:IsShown() then frame:Hide() else ns.Show() end
 end
 
+-------------------------------------------------------------------- auction house button
+-- A small button under the Blizzard AH window that opens ForeverHours and shows the scan state.
+local ahButton
+function ns.OnAHShow()
+  local ah = AuctionHouseFrame
+  if ah and not ahButton then
+    ahButton = CreateFrame("Button", nil, ah)
+    ahButton:SetSize(170, 26)
+    ahButton:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", 0, -2)
+    ahButton.bg = Tex(ahButton, "BACKGROUND", 0.055, 0.063, 0.08, 0.95)
+    ahButton.bg:SetAllPoints()
+    ahButton.line = Tex(ahButton, "BORDER", ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    ahButton.line:SetPoint("TOPLEFT") ahButton.line:SetPoint("TOPRIGHT") ahButton.line:SetHeight(1)
+    ahButton.hl = Tex(ahButton, "HIGHLIGHT", 1, 1, 1, 0.06)
+    ahButton.hl:SetAllPoints()
+    ahButton.icon = ahButton:CreateTexture(nil, "ARTWORK")
+    ahButton.icon:SetSize(20, 20)
+    ahButton.icon:SetPoint("LEFT", 4, 0)
+    ahButton.icon:SetTexture(ns.ICON)
+    ahButton.text = Font(ahButton, 11)
+    ahButton.text:SetPoint("LEFT", ahButton.icon, "RIGHT", 6, 0)
+    ahButton:SetScript("OnClick", function() ns.Toggle() end)
+    C_Timer.NewTicker(1, function()
+      if not ahButton:IsShown() then return end
+      local cd = ns.ScanCooldown()
+      ahButton.text:SetText("|cff4fc3f7Forever|rHours  " .. (cd > 0 and format("%sscan %d:%02d|r", DIM, floor(cd / 60), cd % 60) or (GOOD .. "scan ready|r")))
+    end)
+  end
+end
+
+-------------------------------------------------------------------- minimap button and addon menu
+-- No libraries: a round button on the minimap edge. Drag to move it, right-click for status.
+local function MinimapButton()
+  if not Minimap or ForeverHoursDB.minimap and ForeverHoursDB.minimap.hide then return end
+  ForeverHoursDB.minimap = ForeverHoursDB.minimap or { angle = 200 }
+  local b = CreateFrame("Button", "ForeverHoursMinimapButton", Minimap)
+  b:SetSize(31, 31)
+  b:SetFrameStrata("MEDIUM")
+  b:SetFrameLevel(8)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:RegisterForDrag("LeftButton")
+  local icon = b:CreateTexture(nil, "BACKGROUND")
+  icon:SetSize(21, 21)
+  icon:SetPoint("CENTER", 0, 1)
+  icon:SetTexture(ns.ICON_ROUND)
+  local border = b:CreateTexture(nil, "OVERLAY")
+  border:SetSize(53, 53)
+  border:SetPoint("TOPLEFT")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  local function Position()
+    local a = math.rad(ForeverHoursDB.minimap.angle)
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+  end
+  Position()
+  b:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local px, py = GetCursorPosition()
+      local sc = Minimap:GetEffectiveScale()
+      ForeverHoursDB.minimap.angle = math.deg(math.atan2(py / sc - my, px / sc - mx))
+      Position()
+    end)
+  end)
+  b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  b:SetScript("OnClick", function(_, button)
+    if button == "RightButton" then ns.Show("status") else ns.Toggle() end
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("|cff4fc3f7Forever|rHours")
+    GameTooltip:AddLine("Created by Baj", 0.55, 0.58, 0.64)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Click: open / close", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: status", 1, 1, 1)
+    GameTooltip:AddLine("Drag: move    /fh minimap: hide", 0.55, 0.58, 0.64)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  ns.minimapButton = b
+end
+
+-- Addon compartment (the addons button by the minimap), set in the .toc
+function ForeverHours_OnCompartmentClick() ns.Toggle() end
+
+local loginFrame = CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_LOGIN")
+loginFrame:SetScript("OnEvent", function() MinimapButton() end)
+
 -------------------------------------------------------------------- item tooltips
 function ns.AddHourLines(tooltip, id, full)
-  local ok, stats = pcall(ns.GetStats)
-  local s = ok and stats and stats[id]
+  local ok, s = pcall(function() return ns.Store():Stats(id, ns.Now()) end)
+  s = ok and s
   if not s then return end
   local now = ns.Now()
   tooltip:AddLine(" ")
@@ -601,7 +790,7 @@ function ns.AddHourLines(tooltip, id, full)
     tooltip:AddLine(DIM .. format("Best hours: need more days (%d/%d hours of the day known)", n or 0, ns.MIN_HOURS_FOR_PATTERN) .. "|r")
   end
   if s.turn > 0 then tooltip:AddDoubleLine(DIM .. "Leaving AH per day|r", DIM .. "~" .. s.turn .. "|r", 1, 1, 1, 1, 1, 1) end
-  tooltip:AddDoubleLine(DIM .. "Seen|r", DIM .. format("%d hours over %d days", s.nobs, s.days) .. "|r", 1, 1, 1, 1, 1, 1)
+  tooltip:AddDoubleLine(DIM .. "Seen|r", DIM .. format("%d hours over %d days|r  ", s.nobs, s.days) .. ns.ConfLabel(s.conf), 1, 1, 1, 1, 1, 1)
 end
 
 if TooltipDataProcessor and Enum and Enum.TooltipDataType then
@@ -609,7 +798,14 @@ if TooltipDataProcessor and Enum and Enum.TooltipDataType then
     local owner = tooltip.GetOwner and tooltip:GetOwner()
     if owner and owner.isForeverHoursRow then return end
     if not data or type(data.id) ~= "number" or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
-    if ForeverHoursDB and ForeverHoursDB.houses and ns.Setting("tooltip") then pcall(ns.AddHourLines, tooltip, data.id, false) end
+    if ForeverHoursDB and ForeverHoursDB.houses and ns.Setting("tooltip") then
+      local key = data.id
+      if tooltip.GetItem then
+        local ok, _, link = pcall(tooltip.GetItem, tooltip)
+        if ok and link then key = ns.KeyFromLink(link) or key end
+      end
+      pcall(ns.AddHourLines, tooltip, key, false)
+    end
   end)
 end
 
@@ -637,8 +833,9 @@ local HELP = {
   "/fh deal N - deals need N% profit after cut    /fh flip N - flips need an N% gap",
   "/fh cut N|auto - AH cut (auto: 5% faction, 15% Blackwater)    /fh min 10s - ignore cheaper items",
   "/fh sound - sniper beep on/off    /fh tooltip - tooltip lines on/off    /fh autoopen - open with the AH",
+  "/fh dock - dock beside the AH on/off    /fh minimap - minimap button on/off",
   "/fh reset - delete the price history for this auction house",
-  "In the list: click = search the AH, Alt-click = watch (sniper searches it first), Shift-click = link",
+  "In the list: click = search the AH, star = watch (sniper searches it first), Shift-click = link",
 }
 
 SLASH_FOREVERHOURS1 = "/fh"
@@ -663,6 +860,13 @@ SlashCmdList.FOREVERHOURS = function(msg)
   elseif cmd == "turn" and n then S.minTurn = max(0, n) ns.Print("minimum leaving AH per day: " .. S.minTurn .. ".")
   elseif cmd == "sound" then S.sound = not ns.Setting("sound") ns.Print("sniper sound " .. (S.sound and "on" or "off") .. ".")
   elseif cmd == "tooltip" then S.tooltip = not ns.Setting("tooltip") ns.Print("tooltip lines " .. (S.tooltip and "on" or "off") .. ".")
+  elseif cmd == "minimap" then
+    ForeverHoursDB.minimap = ForeverHoursDB.minimap or { angle = 200 }
+    ForeverHoursDB.minimap.hide = not ForeverHoursDB.minimap.hide
+    if ns.minimapButton then ns.minimapButton:SetShown(not ForeverHoursDB.minimap.hide) end
+    if not ForeverHoursDB.minimap.hide and not ns.minimapButton then MinimapButton() end
+    ns.Print("minimap button " .. (ForeverHoursDB.minimap.hide and "hidden" or "shown") .. ".")
+  elseif cmd == "dock" then S.dock = not ns.Setting("dock") ns.Print("dock beside the AH: " .. (S.dock and "on" or "off") .. ".")
   elseif cmd == "autoopen" then S.openWithAH = not ns.Setting("openWithAH") ns.Print("open with the AH: " .. (S.openWithAH and "on" or "off") .. ".")
   elseif cmd == "reset" then
     if arg == "yes" then

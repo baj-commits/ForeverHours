@@ -2,6 +2,8 @@
 -- Pure Lua (no WoW API calls) so it can be tested outside the game.
 --
 -- Per auction house, per item, one record:
+-- Items are keyed by itemID, or "itemID:suffixID" for random-suffix gear ("of the Eagle"), which is
+-- priced separately.
 --   b  = { [hourIndex] = lowest unit price seen in that clock hour }   hourIndex = floor(unixTime / 3600)
 --        (full scans and browsing both feed this; kept 14 days)
 --   m  = { ts1, market1, ts2, market2, ... }  market price from full scans (avg of cheapest 25%), last 30, 14 days
@@ -33,6 +35,20 @@ function ns.Median(t, n)
   if n % 2 == 1 then return s[mid + 1] end
   return floor((s[mid] + s[mid + 1] + 1) / 2)
 end
+
+local function MedianF(t)
+  local n = #t
+  if n == 0 then return 1 end
+  local c = {}
+  for i = 1, n do c[i] = t[i] end
+  sort(c)
+  local mid = floor(n / 2)
+  if n % 2 == 1 then return c[mid + 1] end
+  return (c[mid] + c[mid + 1]) / 2
+end
+ns.MedianF = MedianF
+
+ns.SHRINK = 3   -- hour effects are pulled toward "normal" by n/(n+SHRINK), n = days seen for that hour
 
 -- Market value like the ForeverPrices method: mean of the cheapest 25% of units, ignoring units over
 -- 1.5x that first estimate. units = { {unitPrice, quantity}, ... } -> lowest, market, totalQuantity
@@ -115,6 +131,7 @@ function ns.OpenStore(house)
   house.items = house.items or {}
   house.fullScans = house.fullScans or {}
   house.hours = house.hours or {}
+  house.names = house.names or {}
   return setmetatable({ house = house, cache = {}, dirty = {}, stats = {} }, Store)
 end
 
@@ -148,10 +165,8 @@ function Store:Observe(id, ts, lowest, market, qty)
   local r = self:Get(id, true)
   local hi = floor(ts / 3600)
   local old = r.b[hi]
-  -- within the same clock hour keep the newest full-scan value, else the newest value
-  if not old or market or not r.fullHour or r.fullHour ~= hi then r.b[hi] = lowest end
+  if not old or lowest < old then r.b[hi] = lowest end   -- lowest price seen in this clock hour
   if market then
-    r.fullHour = hi
     local m = r.m
     if #m >= 2 and floor(m[#m - 1] / 3600) == hi then m[#m] = market; m[#m - 1] = ts
     else m[#m + 1] = ts; m[#m + 1] = market end
@@ -204,6 +219,7 @@ function Store:Prune(now)
     local r = self:Get(id)
     if not r or now - r.lt > ns.KEEP then
       self.house.items[id], self.cache[id], self.stats[id], self.dirty[id] = nil, nil, nil, nil
+      self.house.names[id] = nil
     else
       local changed = false
       for hi in pairs(r.b) do if hi < oldHour then r.b[hi] = nil; changed = true end end
@@ -223,35 +239,65 @@ function Store:Stats(id, now)
   local r = self:Get(id)
   if not r then return nil end
   local oldHour = floor((now - ns.WINDOW) / 3600)
-  local vals, n, byHour, dayset, nd = {}, 0, {}, {}, 0
+  local recentHour = floor((now - 3 * 86400) / 3600)
+  local vals, n, recent, nr, dayVals, nd = {}, 0, {}, 0, {}, 0
   for hi, v in pairs(r.b) do
     if hi >= oldHour then
       n = n + 1; vals[n] = v
-      local h = hi % 24
-      local t = byHour[h]
-      if not t then t = {}; byHour[h] = t end
-      t[#t + 1] = v
+      if hi >= recentHour then nr = nr + 1; recent[nr] = v end
       local day = floor(hi / 24)
-      if not dayset[day] then dayset[day] = true; nd = nd + 1 end
+      local dv = dayVals[day]
+      if not dv then dv = {}; dayVals[day] = dv; nd = nd + 1 end
+      dv[#dv + 1] = v
     end
   end
   if n == 0 then return nil end
-  local base = ns.Median(vals, n)
+  -- price level: recent 3 days if there is enough, else the 14-day median
+  local base = nr >= 3 and ns.Median(recent, nr) or ns.Median(vals, n)
   local mk, nm = {}, 0
   for i = 1, #r.m, 2 do
     if r.m[i] >= now - ns.WINDOW then nm = nm + 1; mk[nm] = r.m[i + 1] end
   end
   local usual = nm >= 3 and ns.Median(mk, nm) or base
-  local hours = {}
-  if base > 0 then
-    for h, t in pairs(byHour) do
-      if #t >= ns.MIN_DAYS_PER_HOUR then hours[h] = round(100 * ns.Median(t) / base) end
+
+  -- Hour of day, detrended: each hour's price relative to the median of its own day and the days
+  -- either side (so a price that rises all week doesn't make late hours look dear), then shrunk
+  -- toward 100% until many days are seen (so 3 noisy days can't fake a big gap).
+  local refs = {}
+  for day in pairs(dayVals) do
+    local pool = {}
+    for d = day - 1, day + 1 do
+      local dv = dayVals[d]
+      if dv then for i = 1, #dv do pool[#pool + 1] = dv[i] end end
+    end
+    refs[day] = ns.Median(pool)
+  end
+  local byHour = {}
+  for hi, v in pairs(r.b) do
+    if hi >= oldHour then
+      local ref = refs[floor(hi / 24)]
+      if ref and ref > 0 then
+        local h = hi % 24
+        local t = byHour[h]
+        if not t then t = {}; byHour[h] = t end
+        t[#t + 1] = v / ref
+      end
     end
   end
+  local hours, hoursN = {}, {}
+  for h, t in pairs(byHour) do
+    local k = #t
+    if k >= ns.MIN_DAYS_PER_HOUR then
+      local raw = 100 * MedianF(t)
+      hours[h] = round(100 + (raw - 100) * k / (k + ns.SHRINK))
+      hoursN[h] = k
+    end
+  end
+  local conf = min(1, n / 20, nd / 7)
   s = {
     base = base, usual = usual, nmarket = nm, min = r.lm, mkt = r.lk > 0 and r.lk or r.lm, qty = r.lq,
     lastTs = r.lt, turn = r.c >= 4 * 3600 and round(r.d * 86400 / r.c * 10) / 10 or 0,
-    nobs = n, days = nd, hours = hours,
+    nobs = n, days = nd, hours = hours, hoursN = hoursN, conf = conf,
   }
   self.stats[id] = s
   return s
@@ -281,9 +327,13 @@ function Store:Summary(now)
   local nd, ready = 0, 0
   for _ in pairs(days) do nd = nd + 1 end
   for _, c in pairs(hourOfDay) do if c >= ns.MIN_DAYS_PER_HOUR then ready = ready + 1 end end
-  local full = 0
-  for _, t in ipairs(self.house.fullScans) do if t >= now - ns.WINDOW then full = full + 1 end end
-  return { hours = hours, days = nd, readyHours = ready, fullScans = full,
+  local full, pair = 0, false
+  local fs = self.house.fullScans
+  for i, t in ipairs(fs) do
+    if t >= now - ns.WINDOW then full = full + 1 end
+    if i > 1 and t - fs[i - 1] <= ns.MAX_GAP then pair = true end
+  end
+  return { hours = hours, days = nd, readyHours = ready, fullScans = full, turnReady = pair, hourCounts = hourOfDay,
            first = self.house.first, last = self.house.last }
 end
 
