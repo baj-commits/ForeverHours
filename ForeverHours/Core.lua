@@ -99,6 +99,7 @@ function ns.Store()
   if store then
     store:Flush()
     ns.live, ns.ladder, ns.deals, ns.mine = {}, {}, {}, {}
+    if ns.CancelStatsJob then ns.CancelStatsJob() end
   end
   ForeverHoursDB.houses[key] = ForeverHoursDB.houses[key] or {}
   store, storeKey = ns.OpenStore(ForeverHoursDB.houses[key]), key
@@ -110,11 +111,12 @@ end
 function ns.ResetStore()
   store, storeKey = nil, nil
   ns.live, ns.ladder, ns.deals, ns.mine = {}, {}, {}, {}
+  ns.CancelStatsJob()
 end
 
 -- Statistics for every item are worked out a slice at a time (1,000 items per frame) so a big
 -- auction house never freezes the game; until a pass finishes, the previous results are shown.
-local statsCache, lastStats, job
+local statsCache, lastStats, lastStatsKey, job
 ns.version = 0
 function ns.Invalidate()
   statsCache = nil
@@ -122,15 +124,28 @@ function ns.Invalidate()
   if job then job.stale = true end
 end
 
+-- Refresh just a few items in the current results (browsing), instead of recomputing everything.
+function ns.UpdateStats(ids, now)
+  local st = ns.Store()
+  local target = statsCache or (lastStatsKey == storeKey and lastStats)
+  if not target then ns.Invalidate() return end
+  for id in pairs(ids) do target[id] = st:Stats(id, now) end
+  ns.version = ns.version + 1
+end
+
+function ns.CancelStatsJob()
+  job, ns.crunching, statsCache, lastStats, lastStatsKey = nil, false, nil, nil, nil
+end
+
 local function StartStatsJob()
   local st, now = ns.Store(), Now()
-  local keys = {}
-  for k in pairs(st.house.items) do keys[#keys + 1] = k end
+  local keys = st:Keys()
+  local key = storeKey
   job = { stale = false }
   local myJob, out, i = job, {}, 0
   ns.crunching = true
   local function step()
-    if job ~= myJob then return end
+    if job ~= myJob or key ~= storeKey then return end
     local stop = math.min(#keys, i + 1000)
     while i < stop do
       i = i + 1
@@ -139,7 +154,7 @@ local function StartStatsJob()
     end
     if i < #keys then C_Timer.After(0, step) return end
     job, ns.crunching = nil, false
-    lastStats = out
+    lastStats, lastStatsKey = out, key
     if not myJob.stale then statsCache = out end
     ns.version = ns.version + 1
     ns.RefreshSoon()
@@ -150,7 +165,7 @@ end
 function ns.GetStats()
   if statsCache then return statsCache end
   if not job then StartStatsJob() end
-  return statsCache or lastStats or {}
+  return statsCache or (lastStatsKey == storeKey and lastStats) or {}
 end
 
 function ns.Context()
@@ -172,9 +187,10 @@ function ns.ItemIDOf(key)
   return tonumber(tostring(key):match("^(%d+)"))
 end
 
+-- Item links and browse results may give the same suffix with different signs; use the absolute value.
 local function MakeKey(id, suffix)
   suffix = tonumber(suffix)
-  if suffix and suffix ~= 0 then return id .. ":" .. suffix end
+  if suffix and suffix ~= 0 then return id .. ":" .. math.abs(suffix) end
   return id
 end
 
@@ -218,10 +234,11 @@ function ns.Deposit(key)
     if ok and type(d) == "number" and d >= 0 then v = d end
   end
   local fromGame = v ~= nil
+  local vendor = ns.VendorPrice(key)
   if not v then
-    v = math.floor((ns.VendorPrice(key) or 0) * 0.15 * (ns.HouseKey():find("Blackwater", 1, true) and 5 or 1))
+    v = math.floor((vendor or 0) * 0.15 * (ns.HouseKey():find("Blackwater", 1, true) and 5 or 1))
   end
-  if fromGame or ns.ahOpen then depCache[ck] = v end
+  if fromGame or (ns.ahOpen and vendor) then depCache[ck] = v end
   return v
 end
 
@@ -258,17 +275,20 @@ local function OnBrowseResults(added)
   local now, st, n = Now(), ns.Store(), 0
   local floorP = ns.Setting("recordFloor")
   local ctx = ns.Context()
+  local touched = {}
   for _, r in ipairs(results) do
     local id = ns.KeyFromItemKey(r.itemKey)
     local price = r.minPrice
-    if id and price and price >= floorP then
+    -- skip results that include your own listing: its lowest price may be yours
+    if id and price and price >= floorP and not r.containsOwnerItem then
       ns.live[id] = { price = price, ts = now }
       st:Observe(id, now, price, nil, nil)
       AddDeal(ns.DealFor(id, { { price } }, st:Stats(id, now), ctx, ns.VendorPrice(id), "AH browse", now), ns.sniper.active)
+      touched[id] = true
       n = n + 1
     end
   end
-  if n > 0 then ns.Invalidate() ns.RefreshSoon() end
+  if n > 0 then ns.UpdateStats(touched, now) ns.RefreshSoon() end
 end
 
 -------------------------------------------------------------------- full scan
@@ -301,19 +321,22 @@ local function ProcessScan(units, ts)
   local ctx = ns.Context()
   local deals = 0
   Chunked(ids, 800, function(id)
+    if st ~= ns.Store() then return end
     local list = units[id]
     local lowest, market, qty = ns.Market(list)
     ns.ladder[id] = list
+    if qty > 0 then seenQty[id] = qty end
     if qty > 0 and lowest >= floorP then
-      seenQty[id] = qty
       st:Observe(id, ts, lowest, market, qty)
       ns.live[id] = { price = lowest, ts = ts }
     end
     local d = ns.DealFor(id, list, st:Stats(id, ts), ctx, ns.VendorPrice(id), "full scan", ts, list)
     if d then AddDeal(d) deals = deals + 1 end
   end, function()
-    st:FullScanDone(ts, seenQty)
     scan.state = "idle"
+    if st ~= ns.Store() then Print("auction house changed during the scan - nothing saved.") ns.Refresh() return end
+    st:FullScanDone(ts, seenQty)
+    st:Flush()
     ns.Invalidate()
     local n = 0
     for _ in pairs(seenQty) do n = n + 1 end
@@ -342,7 +365,7 @@ local function ReadReplicate()
         key = ns.KeyFromLink(link) or itemID
         if type(key) == "string" and not names[key] then names[key] = link:match("%[(.-)%]") end
       end
-      if owner then
+      if owner and owner ~= "" then
         -- the game only names the seller for YOUR auctions: keep them out of the market
         mine[#mine + 1] = { key = key, unit = floor(buyout / count), qty = count }
       else
@@ -356,12 +379,21 @@ local function ReadReplicate()
       scan.state = "idle"
       Print("scan interrupted (auction house closed) - nothing saved.")
       ns.Refresh()
-    elseif total == 0 then
+    elseif total == 0 or not next(units) then
       scan.state = "idle"
-      Print("the scan returned no auctions.")
+      Print("the scan returned no auctions - nothing saved. Try again in 15 minutes.")
       ns.Refresh()
     else
-      if #mine > 0 then ns.mine = mine end
+      -- sanity check: if most auctions came back "owned", the seller field isn't what we expect
+      if #mine > 20 and #mine > total * 0.5 then
+        for _, a in ipairs(mine) do
+          local l = units[a.key] or {}
+          units[a.key] = l
+          l[#l + 1] = { a.unit, a.qty }
+        end
+        mine = {}
+      end
+      ns.mine, ns.mineTs = mine, ts
       ProcessScan(units, ts)
     end
   end)
@@ -455,10 +487,12 @@ local function SniperStep(gen)
   local id = ns.ItemIDOf(key)
   local name = id and C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)
   if name then
+    ns.sniperQuerying = true
     local ok = pcall(C_AuctionHouse.SendBrowseQuery, {
       searchString = name, minLevel = 0, maxLevel = 0, filters = {}, itemClassFilters = {},
       sorts = { { sortOrder = Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0, reverseSort = false } },
     })
+    ns.sniperQuerying = false
     if not ok then SniperStop("this client refused automatic searches. Use the rows' Find instead.") return end
     sn.current, sn.status = name, nil
   elseif id and C_Item and C_Item.RequestLoadItemDataByID then
@@ -553,8 +587,15 @@ f:SetScript("OnEvent", function(_, event, arg1)
     ns.Detect()
     ns.neutral = AtNeutralAH()
     if C_AuctionHouse.QueryOwnedAuctions then pcall(C_AuctionHouse.QueryOwnedAuctions, {}) end
-    if not ns.hookedSendSearch and hooksecurefunc and C_AuctionHouse.SendSearchQuery then
-      hooksecurefunc(C_AuctionHouse, "SendSearchQuery", function() ns.lastManualSearch = Now() end)
+    if not ns.hookedSendSearch and hooksecurefunc then
+      if C_AuctionHouse.SendSearchQuery then
+        hooksecurefunc(C_AuctionHouse, "SendSearchQuery", function() ns.lastManualSearch = Now() end)
+      end
+      if C_AuctionHouse.SendBrowseQuery then   -- your own category browsing (not the sniper's)
+        hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", function()
+          if not ns.sniperQuerying then ns.lastManualSearch = Now() end
+        end)
+      end
       ns.hookedSendSearch = true
     end
     local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
@@ -562,14 +603,17 @@ f:SetScript("OnEvent", function(_, event, arg1)
       hooksecurefunc(bar, "StartSearch", function() ns.lastManualSearch = Now() end)
       ns.hookedSearch = true
     end
-    if ns.OnAHShow then ns.OnAHShow() end
     ns.Store()
     ns.Invalidate()
+    if ns.OnAHShow then ns.OnAHShow() end
     if ns.Setting("openWithAH") then ns.Show() else ns.Refresh() end
   elseif event == "AUCTION_HOUSE_CLOSED" then
     ns.ahOpen = false
     ns.SniperStop()
     if store then store:Flush() end
+    -- back to your own faction's prices once you walk away from Blackwater
+    if ns.neutral then ns.neutral = false ns.Store() end
+    ns.Invalidate()
     ns.Refresh()
   elseif event == "REPLICATE_ITEM_LIST_UPDATE" then
     if scan.state == "waiting" then
@@ -588,10 +632,20 @@ f:SetScript("OnEvent", function(_, event, arg1)
       local active = a and (a.status == 0 or (Enum.AuctionStatus and a.status == Enum.AuctionStatus.Active))
       if active and a.buyoutAmount and a.quantity and a.quantity > 0 then
         local key = (a.itemLink and ns.KeyFromLink(a.itemLink)) or ns.KeyFromItemKey(a.itemKey)
-        if key then list[#list + 1] = { key = key, unit = floor(a.buyoutAmount / a.quantity), qty = a.quantity } end
+        if key then
+          -- buyoutAmount may be per stack or per unit (commodities); pick whichever fits known prices
+          local unit = floor(a.buyoutAmount / a.quantity)
+          local s = ns.Store():Stats(key, Now())
+          if a.quantity > 1 and s then
+            local ref = ns.RefPrice(s)
+            local function off(u) return math.abs(math.log(math.max(u, 1) / math.max(ref, 1))) end
+            if off(a.buyoutAmount) < off(unit) then unit = a.buyoutAmount end
+          end
+          list[#list + 1] = { key = key, unit = unit, qty = a.quantity }
+        end
       end
     end
-    ns.mine = list
+    ns.mine, ns.mineTs = list, Now()
     ns.version = ns.version + 1
     ns.RefreshSoon()
   elseif (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") and arg1 == ADDON then

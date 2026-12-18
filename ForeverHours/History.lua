@@ -154,6 +154,14 @@ function Store:Get(id, create)
   return r
 end
 
+-- Every item key: saved records plus ones learned this session that aren't saved yet.
+function Store:Keys()
+  local keys, seen = {}, {}
+  for id in pairs(self.house.items) do keys[#keys + 1] = id; seen[id] = true end
+  for id in pairs(self.cache) do if not seen[id] then keys[#keys + 1] = id end end
+  return keys
+end
+
 function Store:Touch(id)
   self.dirty[id] = true
   self.stats[id] = nil
@@ -201,7 +209,7 @@ function Store:FullScanDone(ts, items)
   local counting = prev and gap > 0 and gap <= ns.MAX_GAP
   local k = counting and 0.5 ^ (gap / ns.HALF_LIFE) or 1
   if counting then
-    for id in pairs(self.house.items) do
+    for _, id in ipairs(self:Keys()) do
       local r = self:Get(id)
       if r and r.lf == prev then
         local now = items[id] or 0
@@ -226,7 +234,8 @@ end
 function Store:Prune(now)
   local oldHour = floor((now - ns.WINDOW) / 3600)
   for id, str in pairs(self.house.items) do
-    local lt = tonumber(str:match("^(%d+)"))
+    local live = self.cache[id]
+    local lt = live and live.lt or tonumber(str:match("^(%d+)"))
     if not lt or now - lt > ns.KEEP then
       self.house.items[id], self.cache[id], self.stats[id], self.dirty[id] = nil, nil, nil, nil
       self.house.names[id] = nil
@@ -310,7 +319,7 @@ function Store:Stats(id, now)
   local conf = min(1, n / 20, nd / 7)
   s = {
     at = now, base = base, low = low, trend = trend, usual = usual, nmarket = nm, min = r.lm, mkt = r.lk > 0 and r.lk or r.lm, qty = r.lq,
-    lastTs = r.lt, turn = r.c >= 3600 and round(r.d * 86400 / r.c * 10) / 10 or 0,
+    lastTs = r.lt, turn = r.c >= 3300 and round(r.d * 86400 / r.c * 10) / 10 or 0,
     nobs = n, days = nd, hours = hours, hoursN = hoursN, conf = conf,
   }
   self.stats[id] = s
@@ -319,7 +328,7 @@ end
 
 function Store:AllStats(now)
   local out = {}
-  for id in pairs(self.house.items) do
+  for _, id in ipairs(self:Keys()) do
     local s = self:Stats(id, now)
     if s then out[id] = s end
   end

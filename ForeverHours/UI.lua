@@ -266,8 +266,8 @@ local function FillRow(row, r, now, stats)
     if r.vendor then
       row.valueSub:SetText(format("Buy %d at %s · a vendor pays %s", qty, Money(r.price), Money(r.vendorPrice)))
     else
-      row.valueSub:SetText(format("Buy %d at %s (%s) · resell ~%s", qty, Money(r.price),
-        r.discount and Under(r.discount) or "cheap", Money(floor(r.resale * 100 / (100 - ns.CutPct())))))
+      row.valueSub:SetText(format("Buy %d at %s (%s) · resell at %s", qty, Money(r.price),
+        r.discount and Under(r.discount) or "cheap", Money(r.post)))
     end
     row.stripNote:SetText(format("%s %s%s", r.src == "full scan" and "scan" or "seen", Ago(r.ts, now),
       r.daysToSell and (" · " .. Days(r.daysToSell)) or ""))
@@ -277,14 +277,17 @@ local function FillRow(row, r, now, stats)
       row.valueSub:SetText("Scan or browse the AH to learn its price")
     elseif r.cheapNow then
       row.value:SetText(GOOD .. "Buy now|r  " .. Money(r.nowPrice))
-      row.valueSub:SetText(format("normally %s · now %d%% cheaper", Money(r.base), 100 - r.nowPct))
+      row.valueSub:SetText(format("normally %s · now %d%% cheaper", Money(r.ref), 100 - r.nowPct))
+    elseif r.whenH and r.when == 0 then
+      row.value:SetText(GOOD .. "Cheap around now|r")
+      row.valueSub:SetText(format("normally %s · usually %d%% cheaper this hour - check the AH", Money(r.ref), 100 - r.whenPct))
     elseif r.whenH then
       local h = HourText(r.whenH, now)
       row.value:SetText(format("%sWait until %s|r", WARN, h))
-      row.valueSub:SetText(format("normally %s · usually %d%% cheaper at %s", Money(r.base), 100 - r.whenPct, h))
+      row.valueSub:SetText(format("normally %s · usually %d%% cheaper at %s", Money(r.ref), 100 - r.whenPct, h))
     else
-      row.value:SetText(r.nowPrice and Money(r.nowPrice) or Money(r.base))
-      row.valueSub:SetText((r.lowH and r.gapPct >= 3) and format("cheapest around %s", HourText(r.lowH, now)) or format("normally %s", Money(r.base)))
+      row.value:SetText(r.nowPrice and Money(r.nowPrice) or Money(r.ref))
+      row.valueSub:SetText((r.lowH and r.gapPct >= 3) and format("cheapest around %s", HourText(r.lowH, now)) or format("normally %s", Money(r.ref)))
     end
   elseif active == "sell" then
     if r.undercut then
@@ -300,7 +303,11 @@ local function FillRow(row, r, now, stats)
       elseif r.advice == "wait" then adv = format("%sPost at %s|r for %s", WARN, HourText(r.adviceH, now), Money(r.post))
       else adv = format("%sPost now|r at %s", GOOD, Money(r.post)) end
       row.valueSub:SetText(adv)
-      row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and r.advice ~= "saturated" and r.advice ~= "hold" and (" · " .. Days(r.days)) or "") .. "|r")
+      if r.advice == "vendor" or r.advice == "hold" or r.advice == "saturated" then
+        row.stripNote:SetText("")
+      else
+        row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and (" · " .. Days(r.days)) or "") .. "|r")
+      end
     end
   elseif active == "farm" then
     row.value:SetText("~" .. Money(r.perDay) .. DIM .. " a day|r")
@@ -434,7 +441,8 @@ function ns.Refresh()
 
   if active ~= "help" and #list == 0 then
     local why
-    if active == "shop" then why = "Nothing starred yet. Click the star on any item in Deals or My Bags to add it here."
+    if ns.crunching then why = "Updating prices..."
+    elseif active == "shop" then why = "Nothing starred yet. Click the star on any item in Deals or My Bags to add it here."
     elseif level == "none" or level == "thin" then why = (ns.GettingStarted(sum, now))
     elseif active == "deals" then
       why = ns.ahOpen and "No deals found yet. Press Scan, or turn on Sniper to keep looking."
@@ -718,6 +726,7 @@ function ns.OnAHShow()
     ahButton.text = Font(ahButton, 11)
     ahButton.text:SetPoint("LEFT", ahButton.icon, "RIGHT", 6, 0)
     ahButton:SetScript("OnClick", function() ns.Toggle() end)
+    ahButton.text:SetText("|cff4fc3f7Forever|rHours")
     C_Timer.NewTicker(1, function()
       if not ahButton:IsShown() then return end
       local cd = ns.ScanCooldown()
@@ -829,7 +838,15 @@ local function SellHelper(sellFrame)
     p.price = price
     local vend = ns.VendorPrice(key) or 0
     local keep = ns.NetSale(key, s, ctx, price)
-    local days = ns.DaysToSell(s, 0, 1)
+    local stack = 1
+    if loc and C_Item and C_Item.GetStackCount then
+      local ok, n = pcall(C_Item.GetStackCount, loc)
+      if ok and type(n) == "number" and n > 0 then stack = n end
+    end
+    local ahead = 0
+    local ladder = ctx.ladder and ctx.ladder[key]
+    if ladder then for _, u in ipairs(ladder) do if u[1] <= price then ahead = ahead + u[2] end end end
+    local days = ns.DaysToSell(s, ahead, stack)
     p.t1:SetText("Post at " .. Money(price) .. DIM .. "  (" .. why .. ")|r")
     local bits = { "you keep ~" .. Money(keep) }
     if days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
@@ -911,10 +928,10 @@ ev:SetScript("OnEvent", function() if ns.waitingItems then ns.RefreshSoon() end 
 -------------------------------------------------------------------- slash commands
 local function ParseMoney(str)
   local total, found = 0, false
-  for n, u in str:lower():gmatch("(%d+)%s*([gsc]?)") do
+  for n, u in str:lower():gmatch("(%d+%.?%d*)%s*([gsc]?)") do
     found = true
     n = tonumber(n)
-    total = total + (u == "g" and n * 10000 or u == "s" and n * 100 or n)
+    total = total + math.floor((u == "g" and n * 10000 or u == "s" and n * 100 or n) + 0.5)
   end
   return found and total or nil
 end
