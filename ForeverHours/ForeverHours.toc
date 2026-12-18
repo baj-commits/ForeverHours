@@ -2,10 +2,11 @@
 ## Title: ForeverHours |cff8a93a3- Created by Baj|r
 ## Notes: Snipe AH deals, flip after the AH cut, and see the best hours to buy and sell on WoW Forever. Created by Baj.
 ## Author: Baj
-## Version: 1.0.0
-## IconTexture: Interface\Icons\INV_Misc_Coin_02
+## Version: 1.1.0
+## IconTexture: Interface\AddOns\ForeverHours\Media\ForeverHours
 ## SavedVariables: ForeverHoursDB
 ## X-Category: Auction & Economy
+## AddonCompartmentFunc: ForeverHours_OnCompartmentClick
 
 History.lua
 Advice.lua
