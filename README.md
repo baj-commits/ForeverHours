@@ -10,7 +10,7 @@ Make gold on the **World of Warcraft: Forever** auction house. ForeverHours lear
 ## Start
 Open the auction house and press **Scan** (Blizzard allows one full scan every 15 minutes). Everything you browse is learned too. The **Help** tab has a short checklist and the best times to scan next. After a few days of scanning at different times, ForeverHours knows the best hours to buy and sell.
 
-ForeverHours works out which auction house you're using from the character you're on: region, ruleset (Normal, PvP, RP, RP-PvP, Hardcore) and faction. It also detects the neutral **Blackwater** AH (Booty Bay, Gadgetzan, Everlook) from the auctioneer you talk to. Each one is its own market with its own prices.
+ForeverHours works out which auction house you're using from the character you're on: region, ruleset (Normal, PvP, RP, RP-PvP, Hardcore) and faction. When you open the neutral **Blackwater** AH (Booty Bay, Gadgetzan, Everlook), it recognises it from the auctioneer and switches back to your faction's prices when you leave. Each one is its own market with its own prices.
 
 ## Tabs
 | Tab | What it shows |
@@ -43,6 +43,19 @@ The bar under an item shows the next 24 hours: **blue = cheap, orange = pricey**
 - The deposit is the game's own number where it gives one; otherwise it's estimated from the vendor price.
 
 ## Changelog
+**1.2.1**
+- Items from your first scan now show up straight away (before, they appeared only after you closed the AH).
+- Browse results that include your own listing are ignored, so you never undercut yourself.
+- Fixed "Sell to a vendor (0c)" when the vendor price hasn't loaded.
+- "No recent prices - scan first" instead of a stale price.
+- The Shopping list uses the same "normal" price as the other tabs, and says "cheap around now" during the cheap hour.
+- Back to your faction's prices after leaving Blackwater.
+- Safer handling of your own auctions (per-unit or per-stack prices) and of gear variants.
+- The sniper doesn't search over your own category browsing.
+- Smoother updates while browsing and sniping.
+- Deals show the actual price to post at.
+- `/fh min 1.5g` works.
+
 **1.2.0**
 - Deals price your resale against the cheapest listing you'd really compete with, and use the lower of recent and 14-day prices. A ↑/↓ trend is shown.
 - Your own auctions are ignored as competition. New undercut alerts in My Bags.

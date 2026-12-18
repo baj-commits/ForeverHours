@@ -139,7 +139,8 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
     return qty, cost, value, cheapest, highest, exact, ahQty
   end
 
-  local net = trusted and ns.NetSale(id, s, ctx) or 0
+  local post = trusted and floor(ns.RefPrice(s) * (1 - ns.UNDERCUT)) or 0
+  local net = trusted and ns.NetSale(id, s, ctx, post) or 0
   local qty, cost, value, cheapest, highest, exact, ahQty = pass(net)
   if qty == 0 then return nil end
   local ahead
@@ -150,7 +151,8 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
       if u[1] > highest and (not nextP or u[1] < nextP) then nextP = u[1] end
     end
     if nextP and nextP < ns.RefPrice(s) then
-      net = ns.NetSale(id, s, ctx, floor(nextP * (1 - ns.UNDERCUT)))
+      post = floor(nextP * (1 - ns.UNDERCUT))
+      net = ns.NetSale(id, s, ctx, post)
       qty, cost, value, cheapest, highest, exact, ahQty = pass(net)
       if qty == 0 then return nil end
     end
@@ -161,7 +163,7 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
   if days and days > ns.SATURATED_DAYS then return nil end   -- you'd sit on it for a week
   local d = {
     id = id, src = src, ts = ts, price = cheapest, qty = qty, exact = exact, cost = cost,
-    profit = value - cost, vendor = ahQty == 0, vendorPrice = vend, resale = net,
+    profit = value - cost, vendor = ahQty == 0, vendorPrice = vend, resale = net, post = post,
     usual = s and s.usual or 0, ref = s and ns.RefPrice(s) or 0, turn = s and s.turn or 0, conf = s and s.conf,
     trend = s and s.trend, daysToSell = days,
     discount = s and ns.RefPrice(s) > 0 and floor(100 - cheapest * 100 / ns.RefPrice(s) + 0.5) or nil,
@@ -183,7 +185,7 @@ function ns.PostPrice(s, ladder, liveMin)
   table.sort(prices)
   local ref = ns.RefPrice(s)
   local lowest = prices[1]
-  if not lowest then return floor(ref * (1 - ns.UNDERCUT)), "none listed right now" end
+  if not lowest then return floor(ref * (1 - ns.UNDERCUT)), "no recent prices - scan first", false, true end
   if lowest >= ref * 0.85 then return max(1, lowest - 1), "1c under the cheapest" end
   for i = 2, #prices do
     if prices[i] >= ref * 0.85 then return max(1, prices[i] - 1), "ignoring very cheap listing(s)" end
@@ -212,11 +214,11 @@ function ns.BuildSell(bag, stats, ctx)
       local ladder = ctx.ladder and ctx.ladder[b.id]
       local live = ctx.live and ctx.live[b.id]
       local hold
-      r.post, r.postWhy, hold = ns.PostPrice(s, ladder, live and ctx.now - live.ts <= 3600 and live.price or nil)
+      r.post, r.postWhy, hold, r.stale = ns.PostPrice(s, ladder, live and ctx.now - live.ts <= 3600 and live.price or nil)
       r.ahEach = ns.NetSale(b.id, s, ctx, r.post)
       r.days = ns.DaysToSell(s, UnitsAhead(ladder, r.post, s.qty), b.count)
       r.value = max(r.ahEach, r.vendorEach) * b.count
-      if r.vendorEach >= r.ahEach then
+      if r.vendorEach > 0 and r.vendorEach >= r.ahEach then
         r.advice = "vendor"
       elseif r.days and r.days > ns.SATURATED_DAYS then
         r.advice = "saturated"
@@ -273,7 +275,8 @@ function ns.BuildShop(watch, stats, ctx)
       end
       local nowP = NowPrice(key, s, ctx)
       r.nowPrice = nowP
-      r.nowPct = nowP and s.base > 0 and floor(nowP * 100 / s.base + 0.5) or nil
+      local ref = ns.RefPrice(s)
+      r.nowPct = nowP and ref > 0 and floor(nowP * 100 / ref + 0.5) or nil
       r.cheapNow = r.nowPct and r.nowPct <= limit
       r.score = (r.cheapNow and 3 or r.whenH and 2 or 1) * 1e9 - (r.nowPct or 100)
       out[#out + 1] = r
