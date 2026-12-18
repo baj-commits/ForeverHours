@@ -51,7 +51,7 @@ end
 
 -------------------------------------------------------------------- frame
 local frame, rows, tabs, list, offset = nil, {}, {}, {}, 0
-local active = "deals"
+local active
 
 local function Tex(parent, layer, r, g, b, a)
   local t = parent:CreateTexture(nil, layer)
@@ -104,7 +104,7 @@ local function RowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if GameTooltip.SetItemByID then GameTooltip:SetItemByID(ns.ItemIDOf(r.id)) end
   ns.AddHourLines(GameTooltip, r.id, true)
-  GameTooltip:AddLine("|cff8a93a3Click: search the AH  ·  star: watch  ·  Shift-click: link|r")
+  GameTooltip:AddLine("|cff8a93a3Click: find it in the AH  ·  star: add to shopping list  ·  Shift-click: link|r")
   GameTooltip:Show()
 end
 
@@ -140,6 +140,8 @@ local function CreateRow(parent, i)
   row.stripNote = Font(row, 9)
   row.stripNote:SetPoint("LEFT", row.strip, "RIGHT", 6, 0)
   row.stripNote:SetTextColor(0.55, 0.58, 0.64)
+  row.stripNote:SetWidth(150)
+  row.stripNote:SetWordWrap(false)
 
   row.value = Font(row, 14)
   row.value:SetJustifyH("RIGHT")
@@ -175,7 +177,7 @@ local function CreateRow(parent, i)
   row.star:SetScript("OnClick", function() if row.data then ns.ToggleWatch(row.data.id) ns.Refresh() end end)
   row.star:SetScript("OnEnter", function(b)
     GameTooltip:SetOwner(b, "ANCHOR_LEFT")
-    GameTooltip:SetText("Watch: the sniper searches watched items first")
+    GameTooltip:SetText("Star: add to your Shopping list (the sniper checks starred items first)")
     GameTooltip:Show()
   end)
   row.star:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -189,11 +191,12 @@ local function CreateRow(parent, i)
     if not r then return end
     if IsAltKeyDown and IsAltKeyDown() then
       local on = ns.ToggleWatch(r.id)
-      ns.Print((on and "watching " or "stopped watching ") .. (ns.ItemName(r.id) or ("item " .. r.id)) .. " (the sniper searches watched items first).")
+      ns.Print((on and "added to your shopping list: " or "removed from your shopping list: ") .. (ns.ItemName(r.id) or ("item " .. r.id)))
       ns.Refresh()
     elseif IsModifiedClick and IsModifiedClick("CHATLINK") then
       local _, link = C_Item.GetItemInfo(ns.ItemIDOf(r.id))
-      if link then ChatEdit_InsertLink(link) end
+      local insert = (ChatFrameUtil and ChatFrameUtil.InsertLink) or ChatEdit_InsertLink
+      if link and insert then insert(link) end
     else
       ns.SearchAH(r.id)
     end
@@ -203,11 +206,20 @@ end
 
 local max, min = math.max, math.min
 
--- "Cheapest 03:00 80s · Dearest 21:00 1g 25s · gap 56%"
+local TABS = {
+  { key = "deals", label = "Deals" },
+  { key = "shop", label = "Shopping list" },
+  { key = "sell", label = "My Bags" },
+  { key = "farm", label = "Farming" },
+  { key = "help", label = "Help" },
+  { key = "flip", label = "Flip", advanced = true },   -- last, so hiding it leaves no gap
+}
+
+-- "Cheapest 03:00 80s · Priciest 21:00 1g 25s · swing 56%"
 local function PatternText(r, now)
-  if not r.lowH then return DIM .. "best buy/sell hours: not enough days of history yet|r" end
-  if r.gapPct < 3 then return DIM .. format("steady price across the day (%d/24 hours known)", r.n) .. "|r" end
-  return format("%sCheapest %s|r %s  %s·|r  %sDearest %s|r %s  %s·|r  gap %s%d%%|r",
+  if not r.lowH then return DIM .. "best hours: still learning|r" end
+  if r.gapPct < 3 then return DIM .. "same price all day|r" end
+  return format("%sCheapest %s|r %s  %s·|r  %sPriciest %s|r %s  %s·|r  swing %s%d%%|r",
     GOOD, HourText(r.lowH, now), Money(r.lowPrice), DIM, BAD, HourText(r.highH, now), Money(r.highPrice), DIM,
     WARN, r.gapPct)
 end
@@ -217,6 +229,14 @@ local function Ago(ts, now)
   if m < 60 then return m .. " min ago" end
   return floor(m / 60) .. " h ago"
 end
+
+local function Days(d)
+  if not d then return "" end
+  if d < 1 then return "sells within a day" end
+  return format("sells in ~%.0f days", d)
+end
+
+local function Under(p) return format("%d%% under normal", p) end
 
 local function FillRow(row, r, now, stats)
   row.data = r
@@ -233,55 +253,62 @@ local function FillRow(row, r, now, stats)
     row.name:SetTextColor(1, 1, 1)
     row.iconBorder:SetColorTexture(0.3, 0.3, 0.3, 1)
   end
-  row.line2:SetText(PatternText(r, now))
+  row.line2:SetText(r.unknown and (DIM .. "no prices seen yet|r") or PatternText(r, now))
   local s = stats[r.id]
-  if s then
-    PaintStrip(row.strip, s, now)
-    row.strip:Show()
-  else
-    row.strip:Hide()
-  end
-  row.stripNote:SetText(s and format("next 24 h · %s", ns.ConfLabel(s.conf)) or "")
-  row.find:SetShown(true)
+  if s and r.lowH then PaintStrip(row.strip, s, now) row.strip:Show() else row.strip:Hide() end
+  local extra = s and ((ns.TrendText(s) ~= "" and ns.TrendText(s) .. "  " or "") .. ns.ConfLabel(s.conf)) or ""
+  row.stripNote:SetText(extra)
   if ns.ahOpen then row.find:Enable() row.find.t:SetTextColor(1, 1, 1) else row.find:Disable() row.find.t:SetTextColor(0.45, 0.47, 0.5) end
 
   if active == "deals" then
     row.value:SetText(GOOD .. "+|r" .. Money(r.profit) .. DIM .. " profit|r")
-    local qty = r.exact and (r.qty .. "x") or "1x"
+    local qty = r.exact and r.qty or 1
     if r.vendor then
-      row.valueSub:SetText(format("%s at %s  >  %svendor|r %s", qty, Money(r.price), GOOD, Money(r.vendorPrice)))
+      row.valueSub:SetText(format("Buy %d at %s · a vendor pays %s", qty, Money(r.price), Money(r.vendorPrice)))
     else
-      local days = r.daysToSell and r.daysToSell > 3 and format("  %s~%.0fd|r", WARN, r.daysToSell) or ""
-      row.valueSub:SetText(format("%s at %s (%s)  >  net %s%s", qty, Money(r.price),
-        r.discount and Pct(100 - r.discount) or "?", Money(r.resale), days))
+      row.valueSub:SetText(format("Buy %d at %s (%s) · resell ~%s", qty, Money(r.price),
+        r.discount and Under(r.discount) or "cheap", Money(floor(r.resale * 100 / (100 - ns.CutPct())))))
     end
-    row.stripNote:SetText(format("%s, %s · %s", r.src, Ago(r.ts, now), ns.ConfLabel(r.conf)))
-  elseif active == "buy" then
-    if r.cheapNow then
+    row.stripNote:SetText(format("%s %s%s", r.src == "full scan" and "scan" or "seen", Ago(r.ts, now),
+      r.daysToSell and (" · " .. Days(r.daysToSell)) or ""))
+  elseif active == "shop" then
+    if r.unknown then
+      row.value:SetText(DIM .. "not seen yet|r")
+      row.valueSub:SetText("Scan or browse the AH to learn its price")
+    elseif r.cheapNow then
       row.value:SetText(GOOD .. "Buy now|r  " .. Money(r.nowPrice))
-      row.valueSub:SetText(format("usually %s lowest (%s)", Money(r.base), Pct(r.nowPct)))
-    else
+      row.valueSub:SetText(format("normally %s · now %d%% cheaper", Money(r.base), 100 - r.nowPct))
+    elseif r.whenH then
       local h = HourText(r.whenH, now)
-      row.value:SetText((r.when == 0 and (GOOD .. "This hour|r  ") or format("%sat %s|r  ", GOOD, h))
-        .. Money(floor(r.base * r.whenPct / 100 + 0.5)))
-      row.valueSub:SetText(format("usually %s · typically %s at %s", Money(r.base), Pct(r.whenPct), h))
+      row.value:SetText(format("%sWait until %s|r", WARN, h))
+      row.valueSub:SetText(format("normally %s · usually %d%% cheaper at %s", Money(r.base), 100 - r.whenPct, h))
+    else
+      row.value:SetText(r.nowPrice and Money(r.nowPrice) or Money(r.base))
+      row.valueSub:SetText((r.lowH and r.gapPct >= 3) and format("cheapest around %s", HourText(r.lowH, now)) or format("normally %s", Money(r.base)))
     end
   elseif active == "sell" then
-    row.value:SetText(Money(r.value) .. DIM .. format(" for %d|r", r.count))
-    local adv
-    if r.advice == "vendor" then adv = format("%sVendor|r %s each", WARN, Money(r.vendorEach))
-    elseif r.advice == "now" then adv = GOOD .. "Post now|r at " .. Money(r.post)
-    elseif r.advice == "wait" then adv = format("%sPost at %s|r (%s), %s", WARN, HourText(r.adviceH, now), Pct(r.highPct), Money(r.post))
-    else adv = "Post at " .. Money(r.post) end
-    row.valueSub:SetText(adv)
-    row.stripNote:SetText(DIM .. (r.postWhy or "") .. "|r")
+    if r.undercut then
+      row.value:SetText(BAD .. "Undercut|r")
+      row.valueSub:SetText(format("your %d at %s · cheapest now %s", r.count, Money(r.mine), Money(r.cheapest)))
+      row.stripNote:SetText(DIM .. "cancel and repost if you like|r")
+    else
+      row.value:SetText(Money(r.value) .. DIM .. format(" for %d|r", r.count))
+      local adv
+      if r.advice == "vendor" then adv = format("%sSell to a vendor|r (%s each)", WARN, Money(r.vendorEach))
+      elseif r.advice == "saturated" then adv = format("%sToo many listed|r - hold or vendor (%s)", WARN, Days(r.days))
+      elseif r.advice == "hold" then adv = format("%sHold for now|r - normally %s", WARN, Money(r.ref))
+      elseif r.advice == "wait" then adv = format("%sPost at %s|r for %s", WARN, HourText(r.adviceH, now), Money(r.post))
+      else adv = format("%sPost now|r at %s", GOOD, Money(r.post)) end
+      row.valueSub:SetText(adv)
+      row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and r.advice ~= "saturated" and r.advice ~= "hold" and (" · " .. Days(r.days)) or "") .. "|r")
+    end
   elseif active == "farm" then
-    row.value:SetText("~" .. Money(r.perDay) .. DIM .. " /day|r")
-    local sell = r.highH and format(" · sell %s", HourText(r.highH, now)) or ""
-    row.valueSub:SetText(format("%s each · ~%s/day leave%s", Money(r.usual), r.turn, sell))
+    row.value:SetText("~" .. Money(r.perDay) .. DIM .. " a day|r")
+    local sell = r.highH and format(" · sell at %s", HourText(r.highH, now)) or ""
+    row.valueSub:SetText(format("%s each · ~%s sell per day%s", Money(r.each), r.turn, sell))
   elseif active == "flip" then
-    row.value:SetText(GOOD .. "+|r" .. Money(r.net) .. DIM .. format(" /unit (%d%%)|r", r.netPct))
-    row.valueSub:SetText(format("buy %s %s  >  sell %s %s", HourText(r.lowH, now), Money(r.lowPrice),
+    row.value:SetText(GOOD .. "+|r" .. Money(r.net) .. DIM .. format(" each (%d%%)|r", r.netPct))
+    row.valueSub:SetText(format("Buy at %s for %s · sell at %s for %s", HourText(r.lowH, now), Money(r.lowPrice),
       HourText(r.highH, now), Money(r.highPrice)))
   end
 end
@@ -293,20 +320,18 @@ function ns.GettingStarted(sum, now)
   local hoursOk = sum.hours >= ns.MIN_OBS_FOR_USUAL
   local patOk = sum.readyHours >= ns.MIN_HOURS_FOR_PATTERN
   local steps = {
-    Check(sum.hours > 0, "Open the auction house and press |cff4fc3f7Scan|r (or browse - everything you see is recorded)"),
-    Check(hoursOk, format("Usual prices: seen at %d different clock hours  (%d/%d)", ns.MIN_OBS_FOR_USUAL, min(sum.hours, ns.MIN_OBS_FOR_USUAL), ns.MIN_OBS_FOR_USUAL)),
-    Check(sum.turnReady, "Sales speed (Farm): two full scans less than 2 h apart - Scan, wait 15 min, Scan again"),
-    Check(patOk, format("Best buy/sell hours: %d hours of the day, each on %d different days  (%d/%d)",
-      ns.MIN_HOURS_FOR_PATTERN, ns.MIN_DAYS_PER_HOUR, min(sum.readyHours, ns.MIN_HOURS_FOR_PATTERN), ns.MIN_HOURS_FOR_PATTERN)),
+    Check(sum.hours > 0, "Open the auction house and press |cff4fc3f7Scan|r"),
+    Check(hoursOk, format("Learn normal prices - scan at %d different hours  (%d/%d)", ns.MIN_OBS_FOR_USUAL,
+      min(sum.hours, ns.MIN_OBS_FOR_USUAL), ns.MIN_OBS_FOR_USUAL)),
+    Check(sum.turnReady, format("Learn what sells - scan every 15-30 min for an hour  (%d/60 min)", min(sum.watchedMin or 0, 60))),
+    Check(patOk, format("Learn the best hours - scan at the same times on %d different days  (%d/%d)",
+      ns.MIN_DAYS_PER_HOUR, min(sum.readyHours, ns.MIN_HOURS_FOR_PATTERN), ns.MIN_HOURS_FOR_PATTERN)),
   }
   local done = (sum.hours > 0 and 1 or 0) + (hoursOk and 1 or 0) + (sum.turnReady and 1 or 0) + (patOk and 1 or 0)
-  local fill = ns.HoursToFill(sum.hourCounts or {}, now, 5)
-  local L = { format("|cffffffffGetting started  %d/4|r", done), " " }
+  local L = { format("|cffffffffGetting started  %d/4|r", done) }
   for _, l in ipairs(steps) do L[#L + 1] = l end
-  if #fill > 0 then
-    L[#L + 1] = " "
-    L[#L + 1] = DIM .. "Most useful times to scan next (your time):|r " .. table.concat(fill, ", ")
-  end
+  local fill = ns.HoursToFill(sum.hourCounts or {}, now, 5)
+  if #fill > 0 and done < 4 then L[#L + 1] = DIM .. "Good times to scan next:|r " .. table.concat(fill, ", ") end
   return table.concat(L, "\n"), done
 end
 
@@ -316,43 +341,36 @@ local statusLogo
 local notesText, headerSub, statusText, emptyText, scanBtn, snipeBtn, scrollThumb
 
 local INTRO = {
-  deals = "Listings you can buy now and resell at the usual price with %d%%+ profit after the %d%% AH cut, or sell to a vendor "
-    .. "for more than they cost. Click a row to search it; you buy with your own click. Alt-click = watch.",
-  buy = "Cheap at least %d%% under usual, right now or typically in the next %d h (until %s).",
-  sell = "Your bags: what each item is worth and the best hour to post it. Total %s.",
-  farm = "Ranked by usual price x units leaving the AH per day. Sell at the dearest hour.",
-  flip = "Typically cheap at one hour and dear at another; profit after the %d%% AH cut, at least %d%% gap.",
-  status = "Your price history, settings and commands.",
+  deals = "Cheap listings to buy now and resell for %d%%+ profit after the %d%% AH fee. Click one to find it.",
+  shop = "Your starred items: when they're cheap. Star any item in a list to add it.",
+  sell = "What your bags are worth and what to post them at. Total %s.",
+  farm = "Worth gathering: what you'd make a day if you sold as many as the market buys.",
+  flip = "Cheap at one hour, pricey at another. Buy, then resell later (after the %d%% AH fee).",
+  help = "",
 }
 
-local function StatusBody(stats, sum, ctx)
+local function HelpBody(stats, sum, ctx)
   local now = ctx.now
   local L = {}
-  local function add(k, v) L[#L + 1] = format("%s%-24s|r %s", DIM, k, v) end
-  add("Auction house", ns.HouseName())
+  local function add(k, v) L[#L + 1] = format("%s%s:|r  %s", DIM, k, v) end
+  add("Your auction house", ns.HouseName() .. DIM .. (ns.rulesKnown and "  (from your character)" or "  (ruleset not reported - assumed Normal)") .. "|r")
   local n = 0
   for _ in pairs(stats) do n = n + 1 end
-  add("Items with history", tostring(n))
-  if sum.hours > 0 then
-    add("History", format("%d clock hours over %d days (%s to %s)", sum.hours, sum.days, date("%d %b %H:%M", sum.first), date("%d %b %H:%M", sum.last)))
-  end
-  add("Hours of the day ready", format("%d / 24  (each needs %d different days)", sum.readyHours, ns.MIN_DAYS_PER_HOUR))
-  add("Full scans (14 days)", tostring(sum.fullScans))
-  local cd = ns.ScanCooldown()
-  add("Next full scan", cd > 0 and format("in %d:%02d", floor(cd / 60), cd % 60) or "available")
-  add("Your time now", date("%a %H:%M", now))
-  L[#L + 1] = " "
-  add("Buy window", format("now + %d h   /fh hours N", ctx.lookahead))
-  add("Cheap means", format("%d%% under usual   /fh pct N", ctx.buyPct))
-  add("Deals need", format("%d%% profit after cut   /fh deal N", ctx.dealPct))
-  add("Flips need", format("%d%% gap, %d%% AH cut   /fh flip N, /fh cut N|auto", ctx.flipPct, ctx.cutPct))
-  add("Ignore items under", Money(ctx.minPrice) .. "   /fh min 10s")
-  add("Sniper sound", (ns.Setting("sound") and "on" or "off") .. "   /fh sound")
+  add("Items learned", format("%d  ·  %d hours of prices over %d days  ·  next scan %s", n, sum.hours, sum.days,
+    ns.ScanCooldown() > 0 and format("in %d:%02d", floor(ns.ScanCooldown() / 60), ns.ScanCooldown() % 60) or "ready"))
   L[#L + 1] = " "
   L[#L + 1] = (ns.GettingStarted(sum, now))
   L[#L + 1] = " "
-  L[#L + 1] = DIM .. "Tips: scan at different times of day for a few days to unlock best hours. Two full scans under 2 h apart"
-  L[#L + 1] = DIM .. "measure sales speed. Prices are what your scans saw, not promises. Hours are in your local time."
+  L[#L + 1] = DIM .. "The bar under items is the next 24 hours: |cff4f8fd0blue = cheap|r, |cffe08a3aorange = pricey|r. Hours are your local time."
+  L[#L + 1] = DIM .. "Profits count the AH fee (5%, Blackwater 15%), posting a little under the cheapest, and lost deposits."
+  if ns.Setting("advanced") then
+    L[#L + 1] = " "
+    L[#L + 1] = format("%sSettings:|r cheap = %d%% under (/fh pct) · deals %d%%+ profit (/fh deal) · flip swing %d%% (/fh flip) · "
+      .. "fee %d%% (/fh fee) · ignore under %s (/fh min) · look %d h ahead (/fh hours)", DIM, ctx.buyPct, ctx.dealPct,
+      ctx.flipPct, ctx.cutPct, Money(ctx.minPrice), ctx.lookahead)
+  else
+    L[#L + 1] = DIM .. "More options: /fh advanced  ·  all commands: /fh help"
+  end
   return table.concat(L, "\n")
 end
 
@@ -362,8 +380,10 @@ function ns.Refresh()
   local stats = ns.GetStats()
   local ctx = ns.Context()
   local sum = ns.Store():Summary(ctx.now)
-  local notes, level = ns.HistoryNotes(sum, ctx)
+  local notes, level = ns.HistoryNotes(sum)
   local now = ctx.now
+  if not active then active = (select(2, ns.GettingStarted(sum, now)) < 2) and "help" or "deals" end
+  if active == "flip" and not ns.Setting("advanced") then active = "deals" end
   headerSub:SetText(format("%s  ·  %s your time", ns.HouseName(), date("%a %H:%M", now)))
 
   -- lists are rebuilt only when data, tab or settings change, or every 5 minutes
@@ -373,8 +393,13 @@ function ns.Refresh()
     items, total = listCache.items, listCache.total
   else
     if active == "deals" then items = ns.DealList()
-    elseif active == "buy" then items = ns.BuildBuy(stats, ctx)
-    elseif active == "sell" then items, total = ns.BuildSell(ns.BagItems(), stats, ctx)
+    elseif active == "shop" then items = ns.BuildShop(ForeverHoursDB.watch, stats, ctx)
+    elseif active == "sell" then
+      local under = ns.BuildUndercut(ns.mine, stats, ctx)
+      local bags
+      bags, total = ns.BuildSell(ns.BagItems(), stats, ctx)
+      items = under
+      for _, r in ipairs(bags) do items[#items + 1] = r end
     elseif active == "farm" then items = ns.BuildFarm(stats, ctx)
     elseif active == "flip" then items = ns.BuildFlip(stats, ctx) end
     listCache = { key = key, items = items, total = total }
@@ -382,19 +407,20 @@ function ns.Refresh()
 
   local intro = INTRO[active]
   if active == "deals" then intro = format(intro, ctx.dealPct, ctx.cutPct)
-  elseif active == "buy" then intro = format(intro, ctx.buyPct, ctx.lookahead, HourText((ns.CurrentUTCHour(now) + ctx.lookahead + 1) % 24, now))
   elseif active == "sell" then intro = format(intro, Money(total or 0))
-  elseif active == "flip" then intro = format(intro, ctx.cutPct, ctx.flipPct) end
-  local lines = { intro }
+  elseif active == "flip" then intro = format(intro, ctx.cutPct) end
+  local lines = {}
+  if intro ~= "" then lines[1] = intro end
+  if active ~= "help" and active ~= "deals" and notes[1] then lines[#lines + 1] = WARN .. notes[1] .. "|r" end
   if ns.crunching then lines[#lines + 1] = DIM .. "updating prices...|r" end
-  if active ~= "deals" then for _, n in ipairs(notes) do lines[#lines + 1] = WARN .. n .. "|r" end end
   notesText:SetText(table.concat(lines, "\n"))
 
   for k, t in pairs(tabs) do t:SetActive(k == active) end
+  tabs.flip:SetShown(ns.Setting("advanced") and true or false)
 
-  if active == "status" then
+  if active == "help" then
     list = {}
-    statusText:SetText(StatusBody(stats, sum, ctx))
+    statusText:SetText(HelpBody(stats, sum, ctx))
     statusText:Show()
     statusLogo:Show()
   else
@@ -406,18 +432,18 @@ function ns.Refresh()
   if offset > maxOff then offset = maxOff end
   for i = 1, ROWS do FillRow(rows[i], list[offset + i], now, stats) end
 
-  if active ~= "status" and #list == 0 then
+  if active ~= "help" and #list == 0 then
     local why
-    if active == "deals" then
-      why = ns.ahOpen and "No deals in the last 30 min. Press Scan (full scan) or Sniper, or browse categories."
+    if active == "shop" then why = "Nothing starred yet. Click the star on any item in Deals or My Bags to add it here."
+    elseif level == "none" or level == "thin" then why = (ns.GettingStarted(sum, now))
+    elseif active == "deals" then
+      why = ns.ahOpen and "No deals found yet. Press Scan, or turn on Sniper to keep looking."
         or "Open the auction house, then press Scan or Sniper."
-    elseif level == "none" or level == "thin" or (level == "nohours" and (active == "buy" or active == "flip")) then
-      why = (ns.GettingStarted(sum, now))
-    elseif active == "sell" then why = "Nothing in your bags that has price history yet."
+    elseif active == "sell" then why = "Nothing in your bags that the AH buys yet (or no prices learned for it)."
     elseif active == "farm" and not ctx.hasTurnover then
-      why = "Farm needs sales speed: make two full scans less than 2 hours apart (Scan, wait 15 min, Scan again)."
-    elseif level == "thin" or level == "nohours" and (active == "flip") then why = "Not enough history for this list yet (see above)."
-    else why = "Nothing matches right now. Try /fh pct 5 or /fh hours 6 for a wider net." end
+      why = (ns.GettingStarted(sum, now))
+    elseif active == "flip" and level == "nohours" then why = (ns.GettingStarted(sum, now))
+    else why = "Nothing great right now. Check back later, or scan at a different time of day." end
     emptyText:SetText(why)
     emptyText:SetJustifyH(why:find("Getting started") and "LEFT" or "CENTER")
     emptyText:Show()
@@ -435,7 +461,7 @@ function ns.Refresh()
   else
     scrollThumb:Hide()
   end
-  frame.count:SetText(active ~= "status" and #list > 0 and format("%d items", #list) or "")
+  frame.count:SetText(active ~= "help" and #list > 0 and format("%d items", #list) or "")
 
   local st = ns.scan.state
   if st == "reading" or st == "saving" then
@@ -445,11 +471,8 @@ function ns.Refresh()
   elseif not ns.ahOpen then scanBtn:SetText("Scan") scanBtn:Disable()
   else
     local cd = ns.ScanCooldown()
-    if cd > 0 then scanBtn:SetText(format("Scan in %d:%02d", floor(cd / 60), cd % 60)) scanBtn:Disable()
-    else
-      scanBtn:SetText("Scan  (ready)")
-      scanBtn:Enable()
-    end
+    if cd > 0 then scanBtn:SetText(format("Next scan %d:%02d", floor(cd / 60), cd % 60)) scanBtn:Disable()
+    else scanBtn:SetText("Scan  (ready)") scanBtn:Enable() end
   end
   if ns.ahOpen and st == "idle" and ns.ScanCooldown() == 0 then
     scanBtn.bg:SetColorTexture(0.37, 0.83, 0.55, 0.25 + 0.15 * math.abs(math.sin(GetTime and GetTime() * 3 or 0)))
@@ -553,11 +576,11 @@ local function Build()
   close:SetPoint("TOPRIGHT", 2, 2)
 
   local x = 12
-  for _, t in ipairs({ { "deals", "Deals" }, { "buy", "Buy" }, { "sell", "Sell" }, { "farm", "Farm" },
-                       { "flip", "Flip" }, { "status", "Status" } }) do
-    MakeTab(frame, t[1], t[2], x)
-    tabs[t[1]]:SetWidth(84)
-    x = x + 88
+  local widths = { deals = 76, shop = 116, sell = 92, farm = 86, help = 66, flip = 60 }
+  for _, t in ipairs(TABS) do
+    MakeTab(frame, t.key, t.label, x)
+    tabs[t.key]:SetWidth(widths[t.key])
+    x = x + widths[t.key] + 4
   end
 
   frame.count = Font(frame, 11)
@@ -598,10 +621,10 @@ local function Build()
   statusLogo:SetPoint("TOPRIGHT", -12, -4)
   statusLogo:SetTexture(ns.LOGO)
   statusLogo:Hide()
-  statusText = Font(body, 12)
+  statusText = Font(body, 11)
   statusText:SetPoint("TOPLEFT", 10, -4)
   statusText:SetPoint("TOPRIGHT", -150, -4)
-  statusText:SetSpacing(4)
+  statusText:SetSpacing(3)
   statusText:SetTextColor(0.9, 0.92, 0.95)
   statusText:Hide()
 
@@ -627,7 +650,7 @@ local function Build()
   local legend = Font(frame, 10)
   legend:SetPoint("BOTTOMRIGHT", -14, 14)
   legend:SetJustifyH("RIGHT")
-  legend:SetText("Strip = next 24 h:  |cff4f8fd0cheap|r  |cffe08a3adear|r  grey = no data  ·  /fh help")
+  legend:SetText("Bar = next 24 h:  |cff4f8fd0blue cheap|r  ·  |cffe08a3aorange pricey|r  ·  /fh help")
   legend:SetTextColor(0.55, 0.58, 0.64)
 
   frame:SetScript("OnShow", function() ns.Refresh() end)
@@ -635,6 +658,7 @@ local function Build()
     f:StopMovingOrSizing()
     local point, _, rel, x, y = f:GetPoint()
     ForeverHoursDB.pos = { point, rel, x, y }
+    if f.SetUserPlaced then f:SetUserPlaced(false) end   -- we keep the position ourselves
     ForeverHoursDB.settings.dock = false   -- you moved it: stop docking to the AH
   end)
   C_Timer.NewTicker(1, function()
@@ -647,9 +671,10 @@ local function Place()
   frame:ClearAllPoints()
   local ah = AuctionHouseFrame
   if ns.ahOpen and ns.Setting("dock") and ah and ah.IsShown and ah:IsShown() and ah.GetRight and ah:GetRight() then
-    local right = ah:GetRight() * ah:GetEffectiveScale()
-    local room = UIParent:GetRight() * UIParent:GetEffectiveScale()
-    if right + W * frame:GetEffectiveScale() + 8 <= room then
+    local function scale(f) return (f.GetEffectiveScale and f:GetEffectiveScale()) or 1 end
+    local right = ah:GetRight() * scale(ah)
+    local room = (UIParent:GetRight() or 0) * scale(UIParent)
+    if right + W * scale(frame) + 8 <= room then
       frame:SetPoint("TOPLEFT", ah, "TOPRIGHT", 6, 0)
       return
     end
@@ -662,6 +687,7 @@ function ns.Show(tab)
   if not frame then Build() end
   Place()
   if tab then active = tab offset = 0 end
+  if tab == "status" then active = "help" end
   frame:Show()
   ns.Refresh()
 end
@@ -723,7 +749,8 @@ local function MinimapButton()
   local function Position()
     local a = math.rad(ForeverHoursDB.minimap.angle)
     b:ClearAllPoints()
-    b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+    local radius = ((Minimap.GetWidth and Minimap:GetWidth()) or 140) / 2 + 10
+    b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * radius, math.sin(a) * radius)
   end
   Position()
   b:SetScript("OnDragStart", function(self)
@@ -737,7 +764,7 @@ local function MinimapButton()
   end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   b:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then ns.Show("status") else ns.Toggle() end
+    if button == "RightButton" then ns.Show("help") else ns.Toggle() end
   end)
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
@@ -745,7 +772,7 @@ local function MinimapButton()
     GameTooltip:AddLine("Created by Baj", 0.55, 0.58, 0.64)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Click: open / close", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: status", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: help", 1, 1, 1)
     GameTooltip:AddLine("Drag: move    /fh minimap: hide", 0.55, 0.58, 0.64)
     GameTooltip:Show()
   end)
@@ -760,6 +787,73 @@ local loginFrame = CreateFrame("Frame")
 loginFrame:RegisterEvent("PLAYER_LOGIN")
 loginFrame:SetScript("OnEvent", function() MinimapButton() end)
 
+-------------------------------------------------------------------- price helper in the AH's own sell window
+-- When you put an item into Blizzard's sell window, a small panel suggests a price and how fast it
+-- sells. "Use" fills the price box; you still press Post yourself.
+local helpers = {}
+local function SellHelper(sellFrame)
+  if not sellFrame or helpers[sellFrame] then return end
+  local p = CreateFrame("Frame", nil, sellFrame)
+  p:SetSize(260, 52)
+  p:SetPoint("TOPLEFT", sellFrame, "BOTTOMLEFT", 0, -4)
+  p.bg = Tex(p, "BACKGROUND", 0.055, 0.063, 0.08, 0.95) p.bg:SetAllPoints()
+  p.line = Tex(p, "BORDER", ACCENT[1], ACCENT[2], ACCENT[3], 1)
+  p.line:SetPoint("TOPLEFT") p.line:SetPoint("TOPRIGHT") p.line:SetHeight(1)
+  p.icon = p:CreateTexture(nil, "ARTWORK") p.icon:SetSize(18, 18) p.icon:SetPoint("TOPLEFT", 6, -6) p.icon:SetTexture(ns.ICON)
+  p.t1 = Font(p, 11) p.t1:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 6, -1) p.t1:SetWidth(170) p.t1:SetWordWrap(false)
+  p.t2 = Font(p, 10) p.t2:SetPoint("TOPLEFT", p.t1, "BOTTOMLEFT", 0, -4) p.t2:SetWidth(230) p.t2:SetWordWrap(false)
+  p.t2:SetTextColor(0.6, 0.63, 0.7)
+  p.use = FlatButton(p, 54, "Use")
+  p.use:SetPoint("TOPRIGHT", -6, -6)
+  p.use:SetScript("OnClick", function()
+    if p.price and sellFrame.PriceInput and sellFrame.PriceInput.SetAmount then
+      pcall(sellFrame.PriceInput.SetAmount, sellFrame.PriceInput, p.price)
+      if sellFrame.UpdatePostState then pcall(sellFrame.UpdatePostState, sellFrame) end
+    end
+  end)
+  p:Hide()
+  helpers[sellFrame] = p
+  local function Update(self, itemLocation)
+    local loc = itemLocation or (self.GetItem and self:GetItem())
+    local link = loc and C_Item and C_Item.GetItemLink and select(2, pcall(C_Item.GetItemLink, loc))
+    local key = type(link) == "string" and ns.KeyFromLink(link)
+    local s = key and ns.Store():Stats(key, ns.Now())
+    if not s then
+      if key then p.t1:SetText("|cff4fc3f7ForeverHours|r: no prices learned yet") p.t2:SetText("Scan the AH to learn this item") p.use:Hide() p:Show()
+      else p:Hide() end
+      return
+    end
+    local ctx = ns.Context()
+    local live = ns.live[key]
+    local price, why = ns.PostPrice(s, ctx.ladder and ctx.ladder[key], live and ctx.now - live.ts <= 3600 and live.price or nil)
+    p.price = price
+    local vend = ns.VendorPrice(key) or 0
+    local keep = ns.NetSale(key, s, ctx, price)
+    local days = ns.DaysToSell(s, 0, 1)
+    p.t1:SetText("Post at " .. Money(price) .. DIM .. "  (" .. why .. ")|r")
+    local bits = { "you keep ~" .. Money(keep) }
+    if days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
+    if vend >= keep and vend > 0 then bits[#bits + 1] = WARN .. "vendor pays more (" .. Money(vend) .. ")|r" end
+    local pat = ns.Pattern(s)
+    if pat and pat.gapPct >= 3 then bits[#bits + 1] = "priciest " .. HourText(pat.highH, ctx.now) end
+    p.t2:SetText(table.concat(bits, " · "))
+    p.use:Show()
+    p:Show()
+  end
+  if hooksecurefunc and sellFrame.SetItem then hooksecurefunc(sellFrame, "SetItem", Update) end
+  sellFrame:HookScript("OnHide", function() p:Hide() end)
+end
+
+local oldOnAHShow = ns.OnAHShow
+function ns.OnAHShow()
+  if oldOnAHShow then oldOnAHShow() end
+  local ah = AuctionHouseFrame
+  if ah then
+    pcall(SellHelper, ah.CommoditiesSellFrame)
+    pcall(SellHelper, ah.ItemSellFrame)
+  end
+end
+
 -------------------------------------------------------------------- item tooltips
 function ns.AddHourLines(tooltip, id, full)
   local ok, s = pcall(function() return ns.Store():Stats(id, ns.Now()) end)
@@ -767,19 +861,19 @@ function ns.AddHourLines(tooltip, id, full)
   if not s then return end
   local now = ns.Now()
   tooltip:AddLine(" ")
-  tooltip:AddDoubleLine("|cff4fc3f7ForeverHours|r", "usually " .. Money(s.usual), 1, 1, 1, 1, 1, 1)
+  tooltip:AddDoubleLine("|cff4fc3f7ForeverHours|r", "normally " .. Money(ns.RefPrice(s)) .. (ns.TrendText(s) ~= "" and ("  " .. ns.TrendText(s)) or ""), 1, 1, 1, 1, 1, 1)
   local pat, n = ns.Pattern(s)
   if pat and pat.gapPct < 3 then
-    tooltip:AddLine(DIM .. format("Steady price across the day (%d/24 h known)", n) .. "|r")
+    tooltip:AddLine(DIM .. "Same price all day" .. "|r")
   elseif pat then
     tooltip:AddDoubleLine(GOOD .. "Cheapest at " .. HourText(pat.lowH, now) .. "|r", Money(pat.lowPrice) .. "  " .. Pct(pat.lowPct), 1, 1, 1, 1, 1, 1)
-    tooltip:AddDoubleLine(BAD .. "Dearest at " .. HourText(pat.highH, now) .. "|r", Money(pat.highPrice) .. "  " .. Pct(pat.highPct), 1, 1, 1, 1, 1, 1)
-    tooltip:AddDoubleLine(DIM .. "Daily swing|r", WARN .. pat.gapPct .. "%|r  " .. DIM .. "(" .. n .. "/24 h known)|r", 1, 1, 1, 1, 1, 1)
+    tooltip:AddDoubleLine(BAD .. "Priciest at " .. HourText(pat.highH, now) .. "|r", Money(pat.highPrice) .. "  " .. Pct(pat.highPct), 1, 1, 1, 1, 1, 1)
+    tooltip:AddDoubleLine(DIM .. "Daily swing|r", WARN .. pat.gapPct .. "%|r", 1, 1, 1, 1, 1, 1)
     if full then
       local hrs = {}
       for h = 0, 23 do if s.hours[h] then hrs[#hrs + 1] = h end end
       table.sort(hrs, function(a, b) return s.hours[a] < s.hours[b] end)
-      tooltip:AddLine(DIM .. "Typical lowest price by hour (your time), cheapest first:|r")
+      tooltip:AddLine(DIM .. "Typical cheapest price by hour (your time):|r")
       for i = 1, #hrs, 2 do
         local a, b = hrs[i], hrs[i + 1]
         local function cell(h) return format("%s  %s %s", HourText(h, now), Money(floor(s.base * s.hours[h] / 100 + 0.5)), DIM .. Pct(s.hours[h]) .. "|r") end
@@ -787,10 +881,10 @@ function ns.AddHourLines(tooltip, id, full)
       end
     end
   else
-    tooltip:AddLine(DIM .. format("Best hours: need more days (%d/%d hours of the day known)", n or 0, ns.MIN_HOURS_FOR_PATTERN) .. "|r")
+    tooltip:AddLine(DIM .. "Best hours: still learning" .. "|r")
   end
-  if s.turn > 0 then tooltip:AddDoubleLine(DIM .. "Leaving AH per day|r", DIM .. "~" .. s.turn .. "|r", 1, 1, 1, 1, 1, 1) end
-  tooltip:AddDoubleLine(DIM .. "Seen|r", DIM .. format("%d hours over %d days|r  ", s.nobs, s.days) .. ns.ConfLabel(s.conf), 1, 1, 1, 1, 1, 1)
+  if s.turn > 0 then tooltip:AddDoubleLine(DIM .. "Sells per day (approx.)|r", DIM .. "~" .. s.turn .. "|r", 1, 1, 1, 1, 1, 1) end
+  if ns.ConfLabel(s.conf) ~= "" then tooltip:AddLine(ns.ConfLabel(s.conf)) end
 end
 
 if TooltipDataProcessor and Enum and Enum.TooltipDataType then
@@ -827,15 +921,16 @@ end
 
 local HELP = {
   "|cff8a93a3ForeverHours, created by Baj|r",
-  "/fh - open/close    /fh deals | buy | sell | farm | flip | status",
-  "/fh scan - full AH scan (AH open; once per 15 min)    /fh snipe - sniper on/off",
-  "/fh hours N - Buy looks N hours ahead    /fh pct N - cheap = N% under usual",
-  "/fh deal N - deals need N% profit after cut    /fh flip N - flips need an N% gap",
-  "/fh cut N|auto - AH cut (auto: 5% faction, 15% Blackwater)    /fh min 10s - ignore cheaper items",
-  "/fh sound - sniper beep on/off    /fh tooltip - tooltip lines on/off    /fh autoopen - open with the AH",
-  "/fh dock - dock beside the AH on/off    /fh minimap - minimap button on/off",
-  "/fh reset - delete the price history for this auction house",
-  "In the list: click = search the AH, star = watch (sniper searches it first), Shift-click = link",
+  "/fh - open or close the window      /fh scan - scan the AH (once per 15 min)",
+  "/fh snipe - sniper on or off         /fh advanced - show the Flip tab and settings",
+  "/fh reset - forget the prices for this auction house      /fh help all - every command",
+}
+local HELP_ALL = {
+  "/fh deals, /fh shop, /fh bags, /fh farm, /fh help - open a tab",
+  "/fh pct N - cheap = N% under normal      /fh deal N - deals need N% profit",
+  "/fh flip N - flips need an N% swing      /fh fee N or auto - AH fee (auto: 5%, Blackwater 15%)",
+  "/fh min 10s - ignore cheaper items       /fh hours N - shopping list looks N hours ahead",
+  "/fh sound, /fh tooltip, /fh autoopen, /fh dock, /fh minimap - turn each on or off",
 }
 
 SLASH_FOREVERHOURS1 = "/fh"
@@ -844,18 +939,22 @@ SlashCmdList.FOREVERHOURS = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   local S = ForeverHoursDB.settings
   local n = tonumber(arg)
-  local TABS = { deals = 1, buy = 1, sell = 1, farm = 1, flip = 1, status = 1 }
+  local TABNAMES = { deals = "deals", shop = "shop", shopping = "shop", buy = "shop", sell = "sell", bags = "sell",
+                     farm = "farm", farming = "farm", flip = "flip", status = "help" }
   if cmd == "" then ns.Toggle()
-  elseif TABS[cmd] and arg == "" then ns.Show(cmd)
+  elseif TABNAMES[cmd] and arg == "" then ns.Show(TABNAMES[cmd])
+  elseif cmd == "advanced" then
+    S.advanced = not ns.Setting("advanced")
+    ns.Print("advanced mode " .. (S.advanced and "on: Flip tab and settings shown." or "off."))
   elseif cmd == "scan" then ns.StartScan()
   elseif cmd == "snipe" or cmd == "sniper" then ns.ToggleSniper()
-  elseif cmd == "hours" and n then S.lookahead = max(0, min(12, floor(n))) ns.Print("Buy window: now + " .. S.lookahead .. " h.")
+  elseif cmd == "hours" and n then S.lookahead = max(0, min(12, floor(n))) ns.Print("shopping list looks " .. S.lookahead .. " h ahead.")
   elseif cmd == "pct" and n then S.buyPct = max(1, min(60, floor(n))) ns.Print("cheap = " .. S.buyPct .. "% under usual.")
-  elseif cmd == "deal" and n then S.dealPct = max(0, min(200, floor(n))) ns.Print("deals need " .. S.dealPct .. "% profit after the cut.")
-  elseif cmd == "flip" and n then S.flipPct = max(1, min(300, floor(n))) ns.Print("flips need a " .. S.flipPct .. "% gap.")
-  elseif cmd == "cut" then
+  elseif cmd == "deal" and n then S.dealPct = max(0, min(200, floor(n))) ns.Print("deals need " .. S.dealPct .. "% profit after the AH fee.")
+  elseif cmd == "flip" and n then S.flipPct = max(1, min(300, floor(n))) ns.Print("flips need a " .. S.flipPct .. "% swing.")
+  elseif cmd == "cut" or cmd == "fee" then
     if n then S.cutPct = max(0, min(50, n)) else S.cutPct = false end
-    ns.Print("AH cut: " .. ns.CutPct() .. "%" .. (S.cutPct and "" or " (automatic)") .. ".")
+    ns.Print("AH fee: " .. ns.CutPct() .. "%" .. (S.cutPct and "" or " (automatic)") .. ".")
   elseif cmd == "min" and ParseMoney(arg) then S.minPrice = ParseMoney(arg) ns.Print("ignoring items under " .. Money(S.minPrice) .. ".")
   elseif cmd == "turn" and n then S.minTurn = max(0, n) ns.Print("minimum leaving AH per day: " .. S.minTurn .. ".")
   elseif cmd == "sound" then S.sound = not ns.Setting("sound") ns.Print("sniper sound " .. (S.sound and "on" or "off") .. ".")
@@ -876,6 +975,12 @@ SlashCmdList.FOREVERHOURS = function(msg)
     else
       ns.Print("this deletes all price history for " .. ns.HouseName() .. ". Type |cffffc857/fh reset yes|r to confirm.")
     end
+  elseif cmd == "help" and arg == "all" then
+    for _, line in ipairs(HELP) do ns.Print(line) end
+    for _, line in ipairs(HELP_ALL) do ns.Print(line) end
+  elseif cmd == "help" and arg == "" then
+    for _, line in ipairs(HELP) do ns.Print(line) end
+    ns.Show("help")
   else
     for _, line in ipairs(HELP) do ns.Print(line) end
   end

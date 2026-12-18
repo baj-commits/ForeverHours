@@ -135,11 +135,20 @@ function ns.OpenStore(house)
   return setmetatable({ house = house, cache = {}, dirty = {}, stats = {} }, Store)
 end
 
+local function Trim(r, since)
+  local oldHour = floor(since / 3600)
+  for hi in pairs(r.b) do if hi < oldHour then r.b[hi] = nil end end
+  while #r.m >= 2 and r.m[1] < since do table.remove(r.m, 1); table.remove(r.m, 1) end
+end
+
 function Store:Get(id, create)
   local r = self.cache[id]
   if r then return r end
   local s = self.house.items[id]
-  if s then r = ns.Decode(s) end
+  if s then
+    r = ns.Decode(s)
+    if r and self.pruneBefore then Trim(r, self.pruneBefore) end
+  end
   if not r and create then r = NewRecord() end
   if r then self.cache[id] = r end
   return r
@@ -212,22 +221,19 @@ function Store:FullScanDone(ts, items)
   while #fs > 200 do table.remove(fs, 1) end
 end
 
--- Drop old data (call once per session).
+-- Drop old data. Whole records are dropped by reading only their first field (no decoding);
+-- old hourly entries inside a record are trimmed when that record is next decoded.
 function Store:Prune(now)
   local oldHour = floor((now - ns.WINDOW) / 3600)
-  for id in pairs(self.house.items) do
-    local r = self:Get(id)
-    if not r or now - r.lt > ns.KEEP then
+  for id, str in pairs(self.house.items) do
+    local lt = tonumber(str:match("^(%d+)"))
+    if not lt or now - lt > ns.KEEP then
       self.house.items[id], self.cache[id], self.stats[id], self.dirty[id] = nil, nil, nil, nil
       self.house.names[id] = nil
-    else
-      local changed = false
-      for hi in pairs(r.b) do if hi < oldHour then r.b[hi] = nil; changed = true end end
-      while #r.m >= 2 and r.m[1] < now - ns.WINDOW do table.remove(r.m, 1); table.remove(r.m, 1); changed = true end
-      if changed then self:Touch(id) end
     end
   end
   for hi in pairs(self.house.hours) do if hi < oldHour then self.house.hours[hi] = nil end end
+  self.pruneBefore = now - ns.WINDOW
 end
 
 -- Statistics for one item.
@@ -235,7 +241,7 @@ end
 --   hours = {[0..23] = % of base} }  Hours are UTC hours of the day.
 function Store:Stats(id, now)
   local s = self.stats[id]
-  if s then return s end
+  if s and now - s.at < 3600 then return s end
   local r = self:Get(id)
   if not r then return nil end
   local oldHour = floor((now - ns.WINDOW) / 3600)
@@ -253,7 +259,15 @@ function Store:Stats(id, now)
   end
   if n == 0 then return nil end
   -- price level: recent 3 days if there is enough, else the 14-day median
-  local base = nr >= 3 and ns.Median(recent, nr) or ns.Median(vals, n)
+  local base14 = ns.Median(vals, n)
+  local base = nr >= 3 and ns.Median(recent, nr) or base14
+  -- for buying and reselling, trust the LOWER of recent and 14-day prices (falling markets)
+  local low = math.min(base, base14)
+  local trend = 0
+  if nr >= 3 and base14 > 0 then
+    local r3 = base / base14
+    if r3 >= 1.08 then trend = 1 elseif r3 <= 0.92 then trend = -1 end
+  end
   local mk, nm = {}, 0
   for i = 1, #r.m, 2 do
     if r.m[i] >= now - ns.WINDOW then nm = nm + 1; mk[nm] = r.m[i + 1] end
@@ -295,8 +309,8 @@ function Store:Stats(id, now)
   end
   local conf = min(1, n / 20, nd / 7)
   s = {
-    base = base, usual = usual, nmarket = nm, min = r.lm, mkt = r.lk > 0 and r.lk or r.lm, qty = r.lq,
-    lastTs = r.lt, turn = r.c >= 4 * 3600 and round(r.d * 86400 / r.c * 10) / 10 or 0,
+    at = now, base = base, low = low, trend = trend, usual = usual, nmarket = nm, min = r.lm, mkt = r.lk > 0 and r.lk or r.lm, qty = r.lq,
+    lastTs = r.lt, turn = r.c >= 3600 and round(r.d * 86400 / r.c * 10) / 10 or 0,
     nobs = n, days = nd, hours = hours, hoursN = hoursN, conf = conf,
   }
   self.stats[id] = s
@@ -327,13 +341,15 @@ function Store:Summary(now)
   local nd, ready = 0, 0
   for _ in pairs(days) do nd = nd + 1 end
   for _, c in pairs(hourOfDay) do if c >= ns.MIN_DAYS_PER_HOUR then ready = ready + 1 end end
-  local full, pair = 0, false
+  local full, watched = 0, 0
   local fs = self.house.fullScans
   for i, t in ipairs(fs) do
     if t >= now - ns.WINDOW then full = full + 1 end
-    if i > 1 and t - fs[i - 1] <= ns.MAX_GAP then pair = true end
+    if i > 1 and t - fs[i - 1] <= ns.MAX_GAP then watched = watched + (t - fs[i - 1]) end
   end
-  return { hours = hours, days = nd, readyHours = ready, fullScans = full, turnReady = pair, hourCounts = hourOfDay,
+  local minutes = floor(watched / 60)
+  return { hours = hours, days = nd, readyHours = ready, fullScans = full, watchedMin = minutes,
+           turnReady = minutes >= 60, hourCounts = hourOfDay,
            first = self.house.first, last = self.house.last }
 end
 

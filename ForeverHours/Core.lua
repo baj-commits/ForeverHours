@@ -22,6 +22,7 @@ ns.DEFAULTS = {
   tooltip = true,
   openWithAH = true,  -- open (docked beside the AH) when you open the auction house
   dock = true,
+  advanced = false,   -- show the Flip tab and the settings in Help
 }
 
 function ns.Setting(k)
@@ -36,39 +37,52 @@ end
 local REGIONS = { [1] = "US", [2] = "KR", [3] = "EU", [4] = "TW", [5] = "CN" }
 local NEUTRAL_ZONES = { ["Booty Bay"] = true, ["Gadgetzan"] = true, ["Everlook"] = true }
 
+-- Ruleset of the character you're on, from the game's own rules (ids as fallback if a name is missing).
 local function Ruleset()
-  if not (C_GameRules and C_GameRules.IsGameRuleActive and Enum and Enum.GameRule) then return "Normal" end
-  local R = Enum.GameRule
+  if not (C_GameRules and C_GameRules.IsGameRuleActive) then return "Normal", false end
+  local R = (Enum and Enum.GameRule) or {}
   local function On(rule)
     if not rule then return false end
     local ok, v = pcall(C_GameRules.IsGameRuleActive, rule)
     return ok and v == true
   end
-  if On(R.HardcoreRuleset) then return "Hardcore" end
-  local pvp, rp = On(R.PvPRuleset), On(R.RPRuleset)
-  if pvp and rp then return "RP-PvP" end
-  if pvp then return "PvP" end
-  if rp then return "RP" end
-  return "Normal"
+  if On(R.HardcoreRuleset or 10) then return "Hardcore", true end
+  local pvp, rp = On(R.PvPRuleset or 213), On(R.RPRuleset or 214)
+  if pvp and rp then return "RP-PvP", true end
+  if pvp then return "PvP", true end
+  if rp then return "RP", true end
+  return "Normal", true
 end
 ns.Ruleset = Ruleset
 
+-- Blackwater: the auctioneer you're talking to has no faction (goblins). Zone names as a fallback.
 local function AtNeutralAH()
+  if UnitExists and UnitExists("npc") then
+    local f = UnitFactionGroup("npc")
+    return f ~= "Alliance" and f ~= "Horde"
+  end
   local zone = GetZoneText and GetZoneText() or ""
   local sub = GetSubZoneText and GetSubZoneText() or ""
   return NEUTRAL_ZONES[zone] or NEUTRAL_ZONES[sub] or false
 end
 
+-- Region, ruleset and faction of the character you're on. Re-checked at login and every AH visit.
+function ns.Detect()
+  local rules, known = Ruleset()
+  ns.rules, ns.rulesKnown = rules, known
+  ns.region = REGIONS[GetCurrentRegion and GetCurrentRegion() or 0] or "US"
+  ns.faction = UnitFactionGroup("player") or "Alliance"
+end
+
 function ns.HouseKey()
-  if ns.houseKey then return ns.houseKey end
-  local region = REGIONS[GetCurrentRegion and GetCurrentRegion() or 0] or "US"
-  local side = ns.neutral and "Blackwater" or (UnitFactionGroup("player") or "Alliance")
-  return ("%s-%s-%s"):format(region, Ruleset(), side)
+  if not ns.rules then ns.Detect() end
+  local side = ns.neutral and "Blackwater" or ns.faction
+  return ("%s-%s-%s"):format(ns.region, ns.rules, side)
 end
 
 function ns.HouseName()
-  local region, rules, side = ns.HouseKey():match("^(%w+)%-(.+)%-(%w+)$")
-  return ("%s AH · %s %s"):format(side or "?", region or "?", rules or "")
+  if not ns.rules then ns.Detect() end
+  return ("%s AH · %s %s"):format(ns.neutral and "Blackwater" or ns.faction, ns.region, ns.rules)
 end
 
 function ns.CutPct()
@@ -82,7 +96,10 @@ local store, storeKey
 function ns.Store()
   local key = ns.HouseKey()
   if store and storeKey == key then return store end
-  if store then store:Flush() end
+  if store then
+    store:Flush()
+    ns.live, ns.ladder, ns.deals, ns.mine = {}, {}, {}, {}
+  end
   ForeverHoursDB.houses[key] = ForeverHoursDB.houses[key] or {}
   store, storeKey = ns.OpenStore(ForeverHoursDB.houses[key]), key
   store:Prune(Now())
@@ -90,7 +107,10 @@ function ns.Store()
   return store
 end
 
-function ns.ResetStore() store, storeKey = nil, nil end
+function ns.ResetStore()
+  store, storeKey = nil, nil
+  ns.live, ns.ladder, ns.deals, ns.mine = {}, {}, {}, {}
+end
 
 -- Statistics for every item are worked out a slice at a time (1,000 items per frame) so a big
 -- auction house never freezes the game; until a pass finishes, the previous results are shown.
@@ -134,13 +154,13 @@ function ns.GetStats()
 end
 
 function ns.Context()
-  local fs = ns.Store().house.fullScans
-  local hasTurnover = #fs >= 2
+  local hasTurnover = ns.Store():Summary(Now()).turnReady
   return {
     now = Now(), lookahead = ns.Setting("lookahead"), buyPct = ns.Setting("buyPct"),
     dealPct = ns.Setting("dealPct"), flipPct = ns.Setting("flipPct"), cutPct = ns.CutPct(),
     minPrice = ns.Setting("minPrice"), minTurn = ns.Setting("minTurn"), live = ns.live,
-    hasTurnover = hasTurnover, deposit = ns.Deposit, ladder = ns.ladder,
+    hasTurnover = hasTurnover, deposit = ns.Deposit,
+    ladder = (ns.ladderTs and Now() - ns.ladderTs <= 3600) and ns.ladder or nil,
   }
 end
 
@@ -189,23 +209,26 @@ end
 -- answers for this item; otherwise an estimate from the vendor price (15%, x5 at Blackwater).
 local depCache = {}
 function ns.Deposit(key)
-  local v = depCache[key]
+  local ck = ns.HouseKey() .. "|" .. tostring(key)
+  local v = depCache[ck]
   if v then return v end
   local id = ns.ItemIDOf(key)
   if C_AuctionHouse and C_AuctionHouse.CalculateCommodityDeposit and id then
     local ok, d = pcall(C_AuctionHouse.CalculateCommodityDeposit, id, 2, 1)
     if ok and type(d) == "number" and d >= 0 then v = d end
   end
+  local fromGame = v ~= nil
   if not v then
     v = math.floor((ns.VendorPrice(key) or 0) * 0.15 * (ns.HouseKey():find("Blackwater", 1, true) and 5 or 1))
   end
-  depCache[key] = v
+  if fromGame or ns.ahOpen then depCache[ck] = v end
   return v
 end
 
 -------------------------------------------------------------------- deals
 ns.live = {}    -- key -> {price = lowest, ts}   (this session)
-ns.ladder = {}  -- key -> { {unitPrice, qty}, ... } from the latest full scan (this session)
+ns.ladder = {}  -- key -> { {unitPrice, qty}, ... } other players' listings from the latest full scan
+ns.mine = {}    -- your own active auctions: { {key=, unit=, qty=}, ... }
 ns.deals = {}   -- itemID -> deal from scans/browsing (this session)
 local knownDeal = {}
 
@@ -274,7 +297,7 @@ local function ProcessScan(units, ts)
   scan.state, scan.total, scan.done, scan.label = "saving", #ids, 0, "Saving"
   local st, floorP = ns.Store(), ns.Setting("recordFloor")
   local seenQty = {}
-  ns.ladder = {}
+  ns.ladder, ns.ladderTs = {}, ts
   local ctx = ns.Context()
   local deals = 0
   Chunked(ids, 800, function(id)
@@ -286,7 +309,7 @@ local function ProcessScan(units, ts)
       st:Observe(id, ts, lowest, market, qty)
       ns.live[id] = { price = lowest, ts = ts }
     end
-    local d = ns.DealFor(id, list, st:Stats(id, ts), ctx, ns.VendorPrice(id), "full scan", ts)
+    local d = ns.DealFor(id, list, st:Stats(id, ts), ctx, ns.VendorPrice(id), "full scan", ts, list)
     if d then AddDeal(d) deals = deals + 1 end
   end, function()
     st:FullScanDone(ts, seenQty)
@@ -294,8 +317,8 @@ local function ProcessScan(units, ts)
     ns.Invalidate()
     local n = 0
     for _ in pairs(seenQty) do n = n + 1 end
-    Print(("scan saved: %d items at %s%s."):format(n, ns.HouseName(),
-      deals > 0 and (" - |cff5fd38d" .. deals .. " deals|r on the Deals tab") or ""))
+    Print(("scan saved: %d items at %s%s. Scan again in 15 min, and at other times of day, to learn more.")
+      :format(n, ns.HouseName(), deals > 0 and (" - |cff5fd38d" .. deals .. " deals|r on the Deals tab") or ""))
     ns.Refresh()
   end)
 end
@@ -304,13 +327,14 @@ local function ReadReplicate()
   local total = C_AuctionHouse.GetNumReplicateItems() or 0
   local idx = {}
   for i = 0, total - 1 do idx[#idx + 1] = i end
-  local units, ts = {}, scan.startedAt
+  local units, ts, mine, aborted = {}, scan.startedAt, {}, false
   local names = ns.Store().house.names
   scan.state, scan.total, scan.done, scan.label = "reading", total, 0, "Reading"
   Chunked(idx, 1500, function(i)
     -- name, texture, count, qualityID, usable, level, levelType, minBid, minIncrement,
     -- buyoutPrice, bidAmount, highBidder, bidderFullName, owner, ownerFullName, saleStatus, itemID, hasAllInfo
-    local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = C_AuctionHouse.GetReplicateItemInfo(i)
+    if not ns.ahOpen then aborted = true return end
+    local _, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID = C_AuctionHouse.GetReplicateItemInfo(i)
     if itemID and count and count > 0 and buyout and buyout > 0 then
       local key = itemID
       local link = C_AuctionHouse.GetReplicateItemLink and C_AuctionHouse.GetReplicateItemLink(i)
@@ -318,16 +342,26 @@ local function ReadReplicate()
         key = ns.KeyFromLink(link) or itemID
         if type(key) == "string" and not names[key] then names[key] = link:match("%[(.-)%]") end
       end
-      local l = units[key]
-      if not l then l = {}; units[key] = l end
-      l[#l + 1] = { floor(buyout / count), count }
+      if owner then
+        -- the game only names the seller for YOUR auctions: keep them out of the market
+        mine[#mine + 1] = { key = key, unit = floor(buyout / count), qty = count }
+      else
+        local l = units[key]
+        if not l then l = {}; units[key] = l end
+        l[#l + 1] = { floor(buyout / count), count }
+      end
     end
   end, function()
-    if total == 0 then
+    if aborted then
+      scan.state = "idle"
+      Print("scan interrupted (auction house closed) - nothing saved.")
+      ns.Refresh()
+    elseif total == 0 then
       scan.state = "idle"
       Print("the scan returned no auctions.")
       ns.Refresh()
     else
+      if #mine > 0 then ns.mine = mine end
       ProcessScan(units, ts)
     end
   end)
@@ -356,7 +390,7 @@ function ns.StartScan()
 end
 
 -------------------------------------------------------------------- sniper
--- Searches a list of items one after another (one search every 2 s) while the AH is open.
+-- Searches a list of items one after another (one search every 3 s) while the AH is open.
 -- New deals play a sound. Buying is always your own click.
 ns.sniper = { active = false, queue = {}, pos = 0 }
 
@@ -388,18 +422,30 @@ local function SniperStop(why)
 end
 ns.SniperStop = SniperStop
 
-local function SniperStep()
+local function SniperStep(gen)
   local sn = ns.sniper
-  if not sn.active then return end
+  if not sn.active or gen ~= sn.gen then return end
   if not ns.ahOpen then SniperStop("auction house closed.") return end
   -- don't fight the player's own searches, and respect the AH's message throttle
   local busy = (Now() - (ns.lastManualSearch or 0) < 20) or ns.scan.state ~= "idle"
+  -- only search while the AH shows its normal browse list (not while you're in an item, buying or selling)
+  local ah = AuctionHouseFrame
+  if not busy and ah and ah.GetDisplayMode and AuctionHouseFrameDisplayMode then
+    local ok, mode = pcall(ah.GetDisplayMode, ah)
+    if ok and mode and mode ~= AuctionHouseFrameDisplayMode.Buy then busy = true end
+  end
   if not busy and C_AuctionHouse.IsThrottledMessageSystemReady then
     local ok, ready = pcall(C_AuctionHouse.IsThrottledMessageSystemReady)
     if ok and ready == false then busy = true end
   end
-  if busy then sn.status = "paused (you're searching)" C_Timer.After(1, SniperStep) ns.RefreshSoon() return end
+  if busy then sn.status = "paused while you use the AH" C_Timer.After(1, function() SniperStep(gen) end) ns.RefreshSoon() return end
   if #sn.queue == 0 then sn.queue = SniperTargets() sn.pos = 0 end
+  if #sn.queue == 0 and ns.crunching and (sn.waits or 0) < 15 then
+    sn.waits = (sn.waits or 0) + 1
+    sn.status = "getting ready..."
+    C_Timer.After(1, function() SniperStep(gen) end)
+    return
+  end
   if #sn.queue == 0 then
     SniperStop("no items to search yet. Scan first, or watch items with the star.")
     return
@@ -419,16 +465,18 @@ local function SniperStep()
     C_Item.RequestLoadItemDataByID(id)
   end
   ns.RefreshSoon()
-  C_Timer.After(3, SniperStep)
+  C_Timer.After(3, function() SniperStep(gen) end)
 end
 
 function ns.ToggleSniper()
   local sn = ns.sniper
   if sn.active then SniperStop() return end
   if not ns.ahOpen then Print("open the auction house first.") return end
-  sn.active, sn.queue = true, SniperTargets()
-  Print(("sniper on: searching %d items in a loop (watched first), one every 3 s. New deals beep. It pauses while you search."):format(#sn.queue))
-  SniperStep()
+  sn.active, sn.queue, sn.waits = true, SniperTargets(), 0
+  sn.gen = (sn.gen or 0) + 1
+  Print("sniper on: it searches your starred items first, then valuable ones, one every 3 s. "
+    .. "Your AH list will change as it searches; it pauses while you use the AH. New deals beep.")
+  SniperStep(sn.gen)
 end
 
 function ns.ToggleWatch(id)
@@ -480,7 +528,8 @@ end
 -------------------------------------------------------------------- events
 local f = CreateFrame("Frame")
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
-  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "REPLICATE_ITEM_LIST_UPDATE", "BAG_UPDATE_DELAYED" }) do
+  "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "REPLICATE_ITEM_LIST_UPDATE", "BAG_UPDATE_DELAYED",
+  "OWNED_AUCTIONS_UPDATED", "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
   f:RegisterEvent(e)
 end
 f:SetScript("OnEvent", function(_, event, arg1)
@@ -492,15 +541,22 @@ f:SetScript("OnEvent", function(_, event, arg1)
     db.settings = db.settings or {}
     db.watch = db.watch or {}
   elseif event == "PLAYER_LOGIN" then
+    ns.Detect()
     local sum = ns.Store():Summary(Now())
     if sum.hours == 0 then
-      Print("|cff8a93a3created by Baj|r - open the auction house and press Scan to start your price history. /fh")
+      Print("type |cff4fc3f7/fh|r to open. Open the auction house and press Scan to start learning prices. |cff8a93a3(created by Baj)|r")
     end
   elseif event == "PLAYER_LOGOUT" then
     if store then store:Flush() end
   elseif event == "AUCTION_HOUSE_SHOW" then
     ns.ahOpen = true
+    ns.Detect()
     ns.neutral = AtNeutralAH()
+    if C_AuctionHouse.QueryOwnedAuctions then pcall(C_AuctionHouse.QueryOwnedAuctions, {}) end
+    if not ns.hookedSendSearch and hooksecurefunc and C_AuctionHouse.SendSearchQuery then
+      hooksecurefunc(C_AuctionHouse, "SendSearchQuery", function() ns.lastManualSearch = Now() end)
+      ns.hookedSendSearch = true
+    end
     local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
     if bar and not ns.hookedSearch and hooksecurefunc and bar.StartSearch then
       hooksecurefunc(bar, "StartSearch", function() ns.lastManualSearch = Now() end)
@@ -524,6 +580,22 @@ f:SetScript("OnEvent", function(_, event, arg1)
     OnBrowseResults()
   elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
     OnBrowseResults(arg1)
+  elseif event == "OWNED_AUCTIONS_UPDATED" then
+    local list = {}
+    local n = C_AuctionHouse.GetNumOwnedAuctions and C_AuctionHouse.GetNumOwnedAuctions() or 0
+    for i = 1, n do
+      local a = C_AuctionHouse.GetOwnedAuctionInfo(i)
+      local active = a and (a.status == 0 or (Enum.AuctionStatus and a.status == Enum.AuctionStatus.Active))
+      if active and a.buyoutAmount and a.quantity and a.quantity > 0 then
+        local key = (a.itemLink and ns.KeyFromLink(a.itemLink)) or ns.KeyFromItemKey(a.itemKey)
+        if key then list[#list + 1] = { key = key, unit = floor(a.buyoutAmount / a.quantity), qty = a.quantity } end
+      end
+    end
+    ns.mine = list
+    ns.version = ns.version + 1
+    ns.RefreshSoon()
+  elseif (event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN") and arg1 == ADDON then
+    ns.SniperStop("the game blocked automatic searches. Use Find on each row instead.")
   elseif event == "BAG_UPDATE_DELAYED" then
     ns.version = ns.version + 1
     ns.RefreshSoon()
