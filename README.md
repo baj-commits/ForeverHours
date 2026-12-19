@@ -2,7 +2,11 @@ ForeverHours — created by Baj
 
 Make gold on the World of Warcraft: Forever auction house. ForeverHours learns your auction house's prices while you play and tells you what to buy, what to sell, and when. Everything runs inside the game, with no apps or websites.
 
+Version 1.2.2 · for WoW Forever 1.60.1 (interface 16001)
+CurseForge: https://www.curseforge.com/wow/addons/foreverhours
 Source code: https://github.com/baj-commits/ForeverHours
+Changelog: https://github.com/baj-commits/ForeverHours/blob/main/CHANGELOG.md
+Download: ForeverHours-1.2.2.zip below (Assets)
 
 INSTALL
 • Extract the zip into World of Warcraft\_forever_\Interface\AddOns. You should end up with AddOns\ForeverHours\ForeverHours.toc
@@ -79,4 +83,4 @@ WHAT'S NEW IN 1.2.2
 • New offline test runner (`tests/run.lua`, 15 tests) for the price maths. It runs on Lua 5.1 through 5.5, and isn't part of the addon.
 • Code cleanup so it also loads on newer Lua versions (no change in game).
 
-Full history: CHANGELOG.md
+Full history: https://github.com/baj-commits/ForeverHours/blob/main/CHANGELOG.md
