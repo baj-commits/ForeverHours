@@ -1,0 +1,8 @@
+<Bindings>
+  <Binding name="FOREVERHOURS_SNIPERSTEP" header="FOREVERHOURS" category="ADDONS">
+    ForeverHours_SniperStepKey()
+  </Binding>
+  <Binding name="FOREVERHOURS_TOGGLE" category="ADDONS">
+    ForeverHours_OnCompartmentClick()
+  </Binding>
+</Bindings>

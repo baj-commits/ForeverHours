@@ -8,8 +8,10 @@
 --        (full scans and browsing both feed this; kept 14 days)
 --   m  = { ts1, market1, ts2, market2, ... }  market price from full scans (avg of cheapest 25%), last 30, 14 days
 --   lt, lq, lm, lk  = time, quantity, lowest and market of the latest observation
---   d, c = units that left the AH, seconds watched (between full scans <= 2 h apart, decays over ~a week)
+--   d, c = units that left the AH, seconds watched (between full scans <= 2 h apart; decays by
+--          calendar time with a one-week half-life)
 --   lf, fq = time and quantity of the latest full scan that saw the item
+--   ta = when d/c were last updated
 local _, ns = ...
 ns = ns or {}
 
@@ -91,26 +93,27 @@ function ns.Encode(r)
     m[#m + 1] = (pt and ("+" .. (r.m[i] - pt)) or r.m[i]) .. "=" .. r.m[i + 1]
     pt = r.m[i]
   end
-  return ("%d,%d,%d,%d,%.1f,%d,%d,%d|%s|%s"):format(r.lt, r.lq, r.lm, r.lk, r.d, r.c, r.lf, r.fq,
-    table.concat(b, ","), table.concat(m, ","))
+  return ("%d,%d,%d,%d,%.1f,%d,%d,%d,%d|%s|%s"):format(r.lt, r.lq, r.lm, r.lk, r.d, floor(r.c), r.lf, r.fq,
+    r.ta or 0, table.concat(b, ","), table.concat(m, ","))
 end
 
 function ns.Decode(s)
   local head, bs, ms = s:match("^([^|]*)|([^|]*)|(.*)$")
   if not head then return nil end
-  local lt, lq, lm, lk, d, c, lf, fq = head:match("^(%d+),(%d+),(%d+),(%d+),([%d%.]+),(%d+),(%d+),(%d+)$")
+  -- 9th field (ta) was added in 1.2.2; older saves have 8
+  local lt, lq, lm, lk, d, c, lf, fq, ta = head:match("^(%d+),(%d+),(%d+),(%d+),([%d%.]+),(%d+),(%d+),(%d+),?(%d*)$")
   if not lt then return nil end
   local r = { lt = tonumber(lt), lq = tonumber(lq), lm = tonumber(lm), lk = tonumber(lk), d = tonumber(d),
-              c = tonumber(c), lf = tonumber(lf), fq = tonumber(fq), b = {}, m = {} }
+              c = tonumber(c), lf = tonumber(lf), fq = tonumber(fq), ta = tonumber(ta) or 0, b = {}, m = {} }
   local prev
-  for plus, hi, v in bs:gmatch("(%+?)(%d+)=(%d+)") do
-    hi = tonumber(hi)
+  for plus, his, v in bs:gmatch("(%+?)(%d+)=(%d+)") do
+    local hi = tonumber(his)
     if plus == "+" and prev then hi = prev + hi end
     r.b[hi], prev = tonumber(v), hi
   end
   prev = nil
-  for plus, ts, v in ms:gmatch("(%+?)(%d+)=(%d+)") do
-    ts = tonumber(ts)
+  for plus, tss, v in ms:gmatch("(%+?)(%d+)=(%d+)") do
+    local ts = tonumber(tss)
     if plus == "+" and prev then ts = prev + ts end
     r.m[#r.m + 1] = ts; r.m[#r.m + 1] = tonumber(v)
     prev = ts
@@ -119,7 +122,7 @@ function ns.Decode(s)
 end
 
 local function NewRecord()
-  return { lt = 0, lq = 0, lm = 0, lk = 0, d = 0, c = 0, lf = 0, fq = 0, b = {}, m = {} }
+  return { lt = 0, lq = 0, lm = 0, lk = 0, d = 0, c = 0, lf = 0, fq = 0, ta = 0, b = {}, m = {} }
 end
 
 -------------------------------------------------------------------- the store for one auction house
@@ -167,6 +170,13 @@ function Store:Touch(id)
   self.stats[id] = nil
 end
 
+-- Forget decoded copies of records that have no unsaved changes (keeps memory flat).
+function Store:Evict()
+  for id in pairs(self.cache) do
+    if not self.dirty[id] then self.cache[id] = nil end
+  end
+end
+
 -- Write changed records back into SavedVariables (call before logout).
 function Store:Flush()
   for id in pairs(self.dirty) do
@@ -177,12 +187,19 @@ function Store:Flush()
 end
 
 -- One observation of an item: lowest unit price, and (full scans only) market and quantity.
+-- Hour profile rule: a full scan's value wins for its clock hour (first scan of that hour); browsing
+-- and the sniper only fill an hour that has no value yet. Taking the minimum of many browse samples
+-- would make the hours you play look cheaper than the hours you don't.
 function Store:Observe(id, ts, lowest, market, qty)
   if not lowest or lowest <= 0 then return end
   local r = self:Get(id, true)
   local hi = floor(ts / 3600)
-  local old = r.b[hi]
-  if not old or lowest < old then r.b[hi] = lowest end   -- lowest price seen in this clock hour
+  if market then
+    r.sh = r.sh or {}
+    if not r.sh[hi] then r.b[hi] = lowest; r.sh[hi] = true end
+  elseif not r.b[hi] then
+    r.b[hi] = lowest
+  end
   if market then
     local m = r.m
     if #m >= 2 and floor(m[#m - 1] / 3600) == hi then m[#m] = market; m[#m - 1] = ts
@@ -200,30 +217,41 @@ function Store:Observe(id, ts, lowest, market, qty)
   self:Touch(id)
 end
 
--- After a full scan: units that disappeared since the previous full scan (sales, cancels, expiries).
--- items = { [id] = qty } for everything the scan saw.
-function Store:FullScanDone(ts, items)
+-- After a full scan: units that disappeared since the previous full scan (sales, but also cancels
+-- and expiries). items = { [id] = qty } for everything the scan saw. gone = { [id] = units that
+-- vanished } from comparing the two scans' listings price by price, when both are in memory (new
+-- postings then can't hide sales); otherwise the net change in quantity is used. skip = { [itemID]
+-- = true } for items whose rows weren't complete: they're left out of the comparison.
+local function BaseID(id) return tonumber(tostring(id):match("^(%d+)")) end
+
+function Store:FullScanDone(ts, items, gone, skip)
   local fs = self.house.fullScans
   local prev = fs[#fs]
   local gap = prev and ts - prev or 0
   local counting = prev and gap > 0 and gap <= ns.MAX_GAP
-  local k = counting and 0.5 ^ (gap / ns.HALF_LIFE) or 1
   if counting then
     for _, id in ipairs(self:Keys()) do
       local r = self:Get(id)
-      if r and r.lf == prev then
+      if r and r.lf == prev and not (skip and skip[BaseID(id)]) then
         local now = items[id] or 0
-        r.d = r.d * k + max(0, r.fq - now)
+        local left = (gone and gone[id]) or max(0, r.fq - now)
+        -- decay by calendar time since the last update, so old market conditions fade in about a week
+        local since = ts - ((r.ta and r.ta > 0) and r.ta or prev)
+        local k = 0.5 ^ (max(0, since) / ns.HALF_LIFE)
+        r.d = r.d * k + left
         r.c = r.c * k + gap
+        r.ta = ts
         if not items[id] then r.lf, r.fq = ts, 0 end
         self:Touch(id)
       end
     end
   end
   for id, q in pairs(items) do
-    local r = self:Get(id, true)
-    r.lf, r.fq = ts, q
-    self:Touch(id)
+    if not (skip and skip[BaseID(id)]) then
+      local r = self:Get(id, true)
+      r.lf, r.fq = ts, q
+      self:Touch(id)
+    end
   end
   fs[#fs + 1] = ts
   while #fs > 200 do table.remove(fs, 1) end
@@ -239,6 +267,17 @@ function Store:Prune(now)
     if not lt or now - lt > ns.KEEP then
       self.house.items[id], self.cache[id], self.stats[id], self.dirty[id] = nil, nil, nil, nil
       self.house.names[id] = nil
+    elseif not live then
+      -- the oldest hourly entry is stored first; trim the record if it's out of the window
+      local first = tonumber(str:match("|(%d+)="))
+      local firstM = tonumber(str:match("|[^|]*|(%d+)="))
+      if (first and first < oldHour) or (firstM and firstM < now - ns.WINDOW) then
+        local r = ns.Decode(str)
+        if r then
+          Trim(r, now - ns.WINDOW)
+          self.house.items[id] = ns.Encode(r)
+        end
+      end
     end
   end
   for hi in pairs(self.house.hours) do if hi < oldHour then self.house.hours[hi] = nil end end
@@ -273,7 +312,11 @@ function Store:Stats(id, now)
   -- for buying and reselling, trust the LOWER of recent and 14-day prices (falling markets)
   local low = math.min(base, base14)
   local trend = 0
-  if nr >= 3 and base14 > 0 then
+  local recentDays = {}
+  for hi in pairs(r.b) do if hi >= recentHour then recentDays[floor(hi / 24)] = true end end
+  local nRecentDays = 0
+  for _ in pairs(recentDays) do nRecentDays = nRecentDays + 1 end
+  if nr >= 6 and nRecentDays >= 2 and base14 > 0 then
     local r3 = base / base14
     if r3 >= 1.08 then trend = 1 elseif r3 <= 0.92 then trend = -1 end
   end
@@ -307,20 +350,39 @@ function Store:Stats(id, now)
       end
     end
   end
-  local hours, hoursN = {}, {}
+  -- noise: how much single sightings scatter around their day's price (robust MAD); an hour pattern
+  -- has to stand out from this before we call it real
+  -- (scatter of each sighting around its own hour's typical value, so a real hour effect isn't noise)
+  local dev, all = {}, {}
+  for _, t in pairs(byHour) do
+    if #t >= 2 then
+      local med = MedianF(t)
+      for i = 1, #t do dev[#dev + 1] = math.abs(t[i] - med); all[#all + 1] = t[i] end
+    end
+  end
+  local mad = MedianF(dev) * 1.4826 * 100
+  local hours, hoursN, nsum, nh = {}, {}, 0, 0
   for h, t in pairs(byHour) do
     local k = #t
     if k >= ns.MIN_DAYS_PER_HOUR then
       local raw = 100 * MedianF(t)
       hours[h] = round(100 + (raw - 100) * k / (k + ns.SHRINK))
       hoursN[h] = k
+      nsum, nh = nsum + k, nh + 1
     end
   end
+  local noise = nh > 0 and #all > 1 and mad / math.sqrt(nsum / nh) or 0
   local conf = min(1, n / 20, nd / 7)
+  -- sales speed: nil = not measured yet; 0 = watched for 3+ hours and nothing sold
+  local turn
+  if r.c >= 3300 then
+    local rate = r.d * 86400 / r.c
+    if rate >= 0.05 then turn = round(rate * 10) / 10
+    elseif r.c >= 3 * 3600 then turn = 0 end
+  end
   s = {
     at = now, base = base, low = low, trend = trend, usual = usual, nmarket = nm, min = r.lm, mkt = r.lk > 0 and r.lk or r.lm, qty = r.lq,
-    lastTs = r.lt, turn = r.c >= 3300 and round(r.d * 86400 / r.c * 10) / 10 or 0,
-    nobs = n, days = nd, hours = hours, hoursN = hoursN, conf = conf,
+    lastTs = r.lt, turn = turn, nobs = n, days = nd, hours = hours, hoursN = hoursN, conf = conf, noise = noise,
   }
   self.stats[id] = s
   return s

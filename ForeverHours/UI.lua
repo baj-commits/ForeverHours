@@ -4,9 +4,15 @@ local ADDON, ns = ...
 local floor, format = math.floor, string.format
 local W, H = 740, 560
 local ROW_H, ROWS = 50, 7
-ns.ICON = "Interface\\AddOns\\ForeverHours\\Media\\ForeverHours"
-ns.ICON_ROUND = "Interface\\AddOns\\ForeverHours\\Media\\ForeverHoursRound"
-ns.LOGO = "Interface\\AddOns\\ForeverHours\\Media\\ForeverHoursLogo"
+-- Media paths follow the folder the addon was installed under.
+local MEDIA = "Interface\\AddOns\\" .. (ADDON or "ForeverHours") .. "\\Media\\"
+ns.ICON = MEDIA .. "ForeverHours"
+ns.ICON_ROUND = MEDIA .. "ForeverHoursRound"
+ns.LOGO = MEDIA .. "ForeverHoursLogo"
+
+BINDING_HEADER_FOREVERHOURS = "ForeverHours"
+BINDING_NAME_FOREVERHOURS_SNIPERSTEP = "Next sniper search (one item per press)"
+BINDING_NAME_FOREVERHOURS_TOGGLE = "Open / close ForeverHours"
 local ACCENT = { 0.31, 0.76, 0.97 }
 local GOOD, BAD, WARN, DIM = "|cff5fd38d", "|cffff7a6b", "|cffffc857", "|cff8a93a3"
 
@@ -232,6 +238,7 @@ end
 
 local function Days(d)
   if not d then return "" end
+  if d == math.huge then return "hardly sells" end
   if d < 1 then return "sells within a day" end
   return format("sells in ~%.0f days", d)
 end
@@ -269,8 +276,10 @@ local function FillRow(row, r, now, stats)
       row.valueSub:SetText(format("Buy %d at %s (%s) · resell at %s", qty, Money(r.price),
         r.discount and Under(r.discount) or "cheap", Money(r.post)))
     end
-    row.stripNote:SetText(format("%s %s%s", r.src == "full scan" and "scan" or "seen", Ago(r.ts, now),
-      r.daysToSell and (" · " .. Days(r.daysToSell)) or ""))
+    local label = s and ns.ConfLabel(s.conf) or ""
+    if label == "" and s then label = ns.TrendText(s) end
+    row.stripNote:SetText(format("%s %s%s%s", r.src == "full scan" and "scan" or "seen", Ago(r.ts, now),
+      r.daysToSell and (" · " .. Days(r.daysToSell)) or "", label ~= "" and (" · " .. label) or ""))
   elseif active == "shop" then
     if r.unknown then
       row.value:SetText(DIM .. "not seen yet|r")
@@ -294,16 +303,21 @@ local function FillRow(row, r, now, stats)
       row.value:SetText(BAD .. "Undercut|r")
       row.valueSub:SetText(format("your %d at %s · cheapest now %s", r.count, Money(r.mine), Money(r.cheapest)))
       row.stripNote:SetText(DIM .. "cancel and repost if you like|r")
+    elseif r.nodata then
+      row.value:SetText(r.vendorEach > 0 and (Money(r.vendorEach * r.count) .. DIM .. " at a vendor|r") or (DIM .. "-|r"))
+      row.valueSub:SetText(DIM .. format("%d in bags · not enough AH data yet", r.count) .. "|r")
+      row.stripNote:SetText("")
     else
       row.value:SetText(Money(r.value) .. DIM .. format(" for %d|r", r.count))
       local adv
       if r.advice == "vendor" then adv = format("%sSell to a vendor|r (%s each)", WARN, Money(r.vendorEach))
+      elseif r.advice == "nosale" then adv = format("%sHardly sells here|r - hold%s", WARN, r.vendorEach > 0 and (" or vendor (" .. Money(r.vendorEach) .. ")") or "")
       elseif r.advice == "saturated" then adv = format("%sToo many listed|r - hold or vendor (%s)", WARN, Days(r.days))
       elseif r.advice == "hold" then adv = format("%sHold for now|r - normally %s", WARN, Money(r.ref))
       elseif r.advice == "wait" then adv = format("%sPost at %s|r for %s", WARN, HourText(r.adviceH, now), Money(r.post))
       else adv = format("%sPost now|r at %s", GOOD, Money(r.post)) end
       row.valueSub:SetText(adv)
-      if r.advice == "vendor" or r.advice == "hold" or r.advice == "saturated" then
+      if r.advice == "vendor" or r.advice == "hold" or r.advice == "saturated" or r.advice == "nosale" then
         row.stripNote:SetText("")
       else
         row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and (" · " .. Days(r.days)) or "") .. "|r")
@@ -311,8 +325,9 @@ local function FillRow(row, r, now, stats)
     end
   elseif active == "farm" then
     row.value:SetText("~" .. Money(r.perDay) .. DIM .. " a day|r")
-    local sell = r.highH and format(" · sell at %s", HourText(r.highH, now)) or ""
-    row.valueSub:SetText(format("%s each · ~%s sell per day%s", Money(r.each), r.turn, sell))
+    local sell = r.highH and r.gapPct >= 3 and format(" · sell at %s", HourText(r.highH, now)) or ""
+    row.valueSub:SetText(format("%s each · you could sell ~%s/day (market ~%s)%s", Money(r.each),
+      r.share >= 10 and floor(r.share) or format("%.1f", r.share), r.turn, sell))
   elseif active == "flip" then
     row.value:SetText(GOOD .. "+|r" .. Money(r.net) .. DIM .. format(" each (%d%%)|r", r.netPct))
     row.valueSub:SetText(format("Buy at %s for %s · sell at %s for %s", HourText(r.lowH, now), Money(r.lowPrice),
@@ -351,7 +366,7 @@ local INTRO = {
   deals = "Cheap listings to buy now and resell for %d%%+ profit after the %d%% AH fee. Click one to find it.",
   shop = "Your starred items: when they're cheap. Star any item in a list to add it.",
   sell = "What your bags are worth and what to post them at. Total %s.",
-  farm = "Worth gathering: what you'd make a day if you sold as many as the market buys.",
+  farm = "Trade goods worth gathering: what you could make a day selling about a quarter of what the market buys.",
   flip = "Cheap at one hour, pricey at another. Buy, then resell later (after the %d%% AH fee).",
   help = "",
 }
@@ -370,6 +385,7 @@ local function HelpBody(stats, sum, ctx)
   L[#L + 1] = " "
   L[#L + 1] = DIM .. "The bar under items is the next 24 hours: |cff4f8fd0blue = cheap|r, |cffe08a3aorange = pricey|r. Hours are your local time."
   L[#L + 1] = DIM .. "Profits count the AH fee (5%, Blackwater 15%), posting a little under the cheapest, and lost deposits."
+  L[#L + 1] = DIM .. "After a daylight-saving change, best hours can be an hour off for about two weeks. Stars are shared by all your auction houses."
   if ns.Setting("advanced") then
     L[#L + 1] = " "
     L[#L + 1] = format("%sSettings:|r cheap = %d%% under (/fh pct) · deals %d%%+ profit (/fh deal) · flip swing %d%% (/fh flip) · "
@@ -385,8 +401,8 @@ function ns.Refresh()
   if not frame or not frame:IsShown() then return end
   ns.waitingItems = false
   local stats = ns.GetStats()
-  local ctx = ns.Context()
-  local sum = ns.Store():Summary(ctx.now)
+  local sum = ns.Store():Summary(ns.Now())
+  local ctx = ns.Context(sum)
   local notes, level = ns.HistoryNotes(sum)
   local now = ctx.now
   if not active then active = (select(2, ns.GettingStarted(sum, now)) < 2) and "help" or "deals" end
@@ -667,6 +683,7 @@ local function Build()
     local point, _, rel, x, y = f:GetPoint()
     ForeverHoursDB.pos = { point, rel, x, y }
     if f.SetUserPlaced then f:SetUserPlaced(false) end   -- we keep the position ourselves
+    if ns.Setting("dock") then ns.Print("window moved - it won't dock beside the AH any more. /fh dock to turn docking back on.") end
     ForeverHoursDB.settings.dock = false   -- you moved it: stop docking to the AH
   end)
   C_Timer.NewTicker(1, function()
@@ -824,6 +841,7 @@ local function SellHelper(sellFrame)
   helpers[sellFrame] = p
   local function Update(self, itemLocation)
     local loc = itemLocation or (self.GetItem and self:GetItem())
+    p.frame, p.loc = self, loc
     local link = loc and C_Item and C_Item.GetItemLink and select(2, pcall(C_Item.GetItemLink, loc))
     local key = type(link) == "string" and ns.KeyFromLink(link)
     local s = key and ns.Store():Stats(key, ns.Now())
@@ -834,8 +852,8 @@ local function SellHelper(sellFrame)
     end
     local ctx = ns.Context()
     local live = ns.live[key]
-    local price, why = ns.PostPrice(s, ctx.ladder and ctx.ladder[key], live and ctx.now - live.ts <= 3600 and live.price or nil)
-    p.price = price
+    local price, why, _, stale = ns.PostPrice(s, ctx.ladder and ctx.ladder[key], live and ctx.now - live.ts <= 3600 and live.price or nil)
+    p.price, p.key = price, key
     local vend = ns.VendorPrice(key) or 0
     local keep = ns.NetSale(key, s, ctx, price)
     local stack = 1
@@ -849,16 +867,27 @@ local function SellHelper(sellFrame)
     local days = ns.DaysToSell(s, ahead, stack)
     p.t1:SetText("Post at " .. Money(price) .. DIM .. "  (" .. why .. ")|r")
     local bits = { "you keep ~" .. Money(keep) }
-    if days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
+    if days == math.huge then bits[#bits + 1] = WARN .. "hardly sells here|r"
+    elseif days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
     if vend >= keep and vend > 0 then bits[#bits + 1] = WARN .. "vendor pays more (" .. Money(vend) .. ")|r" end
     local pat = ns.Pattern(s)
     if pat and pat.gapPct >= 3 then bits[#bits + 1] = "priciest " .. HourText(pat.highH, ctx.now) end
     p.t2:SetText(table.concat(bits, " · "))
     p.use:Show()
+    -- no recent listings: don't offer to fill in a guess
+    if stale then p.use:Disable() else p.use:Enable() end
     p:Show()
   end
+  p.Update = Update
   if hooksecurefunc and sellFrame.SetItem then hooksecurefunc(sellFrame, "SetItem", Update) end
   sellFrame:HookScript("OnHide", function() p:Hide() end)
+end
+
+-- Fresh listings for an item arrived (you clicked into it, or the sell window loaded them): update.
+function ns.OnListingsUpdated(key)
+  for sf, p in pairs(helpers) do
+    if p:IsShown() and p.key == key and p.Update then pcall(p.Update, p.frame, p.loc) end
+  end
 end
 
 local oldOnAHShow = ns.OnAHShow
@@ -900,7 +929,8 @@ function ns.AddHourLines(tooltip, id, full)
   else
     tooltip:AddLine(DIM .. "Best hours: still learning" .. "|r")
   end
-  if s.turn > 0 then tooltip:AddDoubleLine(DIM .. "Sells per day (approx.)|r", DIM .. "~" .. s.turn .. "|r", 1, 1, 1, 1, 1, 1) end
+  if s.turn and s.turn > 0 then tooltip:AddDoubleLine(DIM .. "Sells per day (approx.)|r", DIM .. "~" .. s.turn .. "|r", 1, 1, 1, 1, 1, 1)
+  elseif s.turn == 0 then tooltip:AddLine(DIM .. "Hardly sells here (nothing sold while watched)|r") end
   if ns.ConfLabel(s.conf) ~= "" then tooltip:AddLine(ns.ConfLabel(s.conf)) end
 end
 
@@ -928,9 +958,9 @@ ev:SetScript("OnEvent", function() if ns.waitingItems then ns.RefreshSoon() end 
 -------------------------------------------------------------------- slash commands
 local function ParseMoney(str)
   local total, found = 0, false
-  for n, u in str:lower():gmatch("(%d+%.?%d*)%s*([gsc]?)") do
+  for ns_, u in str:lower():gmatch("(%d+%.?%d*)%s*([gsc]?)") do
     found = true
-    n = tonumber(n)
+    local n = tonumber(ns_)
     total = total + math.floor((u == "g" and n * 10000 or u == "s" and n * 100 or n) + 0.5)
   end
   return found and total or nil
@@ -948,6 +978,8 @@ local HELP_ALL = {
   "/fh flip N - flips need an N% swing      /fh fee N or auto - AH fee (auto: 5%, Blackwater 15%)",
   "/fh min 10s - ignore cheaper items       /fh hours N - shopping list looks N hours ahead",
   "/fh sound, /fh tooltip, /fh autoopen, /fh dock, /fh minimap - turn each on or off",
+  "/fh house normal/pvp/rp/rppvp/hardcore/auto - correct the detected ruleset",
+  "Key binding (Keybindings > AddOns): ForeverHours - next sniper search, one item per press",
 }
 
 SLASH_FOREVERHOURS1 = "/fh"
@@ -959,7 +991,25 @@ SlashCmdList.FOREVERHOURS = function(msg)
   local TABNAMES = { deals = "deals", shop = "shop", shopping = "shop", buy = "shop", sell = "sell", bags = "sell",
                      farm = "farm", farming = "farm", flip = "flip", status = "help" }
   if cmd == "" then ns.Toggle()
-  elseif TABNAMES[cmd] and arg == "" then ns.Show(TABNAMES[cmd])
+  elseif TABNAMES[cmd] and arg == "" then
+    if TABNAMES[cmd] == "flip" and not ns.Setting("advanced") then
+      ns.Print("Flip is an advanced tab - type /fh advanced to show it.")
+    else
+      ns.Show(TABNAMES[cmd])
+    end
+  elseif cmd == "house" then
+    local map = { normal = "Normal", pve = "Normal", pvp = "PvP", rp = "RP", rppvp = "RP-PvP", ["rp-pvp"] = "RP-PvP",
+                  hardcore = "Hardcore", hc = "Hardcore" }
+    if map[arg] then
+      ForeverHoursDB.rulesOverride[ns.CharKey()] = map[arg]
+    elseif arg == "auto" then
+      ForeverHoursDB.rulesOverride[ns.CharKey()] = nil
+    else
+      ns.Print("usage: /fh house normal, pvp, rp, rppvp, hardcore, or auto (detect from your character)")
+    end
+    ns.Detect()
+    ns.Store()
+    ns.Print("auction house: " .. ns.HouseName() .. (ns.rulesOverridden and " (set by you)" or " (detected)") .. ".")
   elseif cmd == "advanced" then
     S.advanced = not ns.Setting("advanced")
     ns.Print("advanced mode " .. (S.advanced and "on: Flip tab and settings shown." or "off."))
@@ -989,6 +1039,7 @@ SlashCmdList.FOREVERHOURS = function(msg)
       ForeverHoursDB.houses[ns.HouseKey()] = {}
       ns.ResetStore()
       ns.Print("price history for " .. ns.HouseName() .. " deleted.")
+      ns.Invalidate()
     else
       ns.Print("this deletes all price history for " .. ns.HouseName() .. ". Type |cffffc857/fh reset yes|r to confirm.")
     end
@@ -1001,6 +1052,7 @@ SlashCmdList.FOREVERHOURS = function(msg)
   else
     for _, line in ipairs(HELP) do ns.Print(line) end
   end
-  ns.Invalidate()
+  -- settings change lists, not price statistics: rebuild the lists only
+  ns.version = ns.version + 1
   ns.Refresh()
 end

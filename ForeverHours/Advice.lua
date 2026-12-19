@@ -32,10 +32,13 @@ function ns.Pattern(s)
     end
   end
   if n < ns.MIN_HOURS_FOR_PATTERN or (s.conf or 1) < 0.3 then return nil, n end
+  -- the cheapest and priciest of many noisy hours always differ a bit; only call it a real swing
+  -- when the gap is clearly bigger than normal scatter
+  local flat = (highP - lowP) <= 2 * (s.noise or 0)
   return {
-    n = n, lowH = lowH, lowPct = lowP, highH = highH, highPct = highP,
+    n = n, lowH = lowH, lowPct = lowP, highH = highH, highPct = highP, flat = flat,
     lowPrice = floor(s.base * lowP / 100 + 0.5), highPrice = floor(s.base * highP / 100 + 0.5),
-    gapPct = lowP > 0 and floor((highP - lowP) * 100 / lowP + 0.5) or 0,
+    gapPct = (lowP > 0 and not flat) and floor((highP - lowP) * 100 / lowP + 0.5) or 0,
   }, n
 end
 
@@ -51,30 +54,39 @@ ns.NowPrice = NowPrice
 -- lower of the recent (3-day) and 14-day typical lowest prices, so falling markets don't fool us.
 function ns.RefPrice(s) return s.low or s.base end
 
--- Chance a listing of yours sells within a day. Rough; 0.5 when unknown.
+-- Sales speed: s.turn is nil until measured, 0 when watched for hours and nothing sold.
+function ns.Measured(s) return s and s.turn ~= nil end
+function ns.DoesNotSell(s) return s and s.turn == 0 end
+
+-- Chance a listing of yours sells within a day. Rough; 0.5 when not measured yet.
 function ns.PSell(s)
-  if not s or s.turn <= 0 then return 0.5 end
+  if not s or s.turn == nil then return 0.5 end
+  if s.turn <= 0 then return 0.05 end
   local p = s.turn / (s.turn + max(1, s.qty) * 0.25)
   return max(0.2, min(0.95, p))
 end
 
 -- Copper you keep per unit if you post at `price` (default: just under the typical cheapest listing),
--- after the AH fee and the deposit you can expect to lose on listings that don't sell.
+-- after the AH fee and the deposits you can expect to lose reposting until it sells
+-- ((1-p)/p failed listings on average, capped at 3).
 function ns.NetSale(key, s, ctx, price)
   price = price or floor(ns.RefPrice(s) * (1 - ns.UNDERCUT))
   local dep = ctx.deposit and ctx.deposit(key) or 0
-  return floor(price * (100 - ctx.cutPct) / 100 - dep * (1 - ns.PSell(s)))
+  local p = ns.PSell(s)
+  return floor(price * (100 - ctx.cutPct) / 100 - dep * min(3, (1 - p) / p))
 end
 
 -- How many units the market takes in about two days.
 function ns.Absorb(s)
-  if s and s.turn > 0 then return max(1, floor(s.turn * 2)) end
+  if s and s.turn and s.turn > 0 then return max(1, floor(s.turn * 2)) end
+  if ns.DoesNotSell(s) then return 0 end
   return 3
 end
 
 -- Days to sell `mine` units when `ahead` units are listed at or below your price.
 function ns.DaysToSell(s, ahead, mine)
-  if not s or s.turn <= 0 then return nil end
+  if not s or s.turn == nil then return nil end
+  if s.turn <= 0 then return math.huge end
   return (ahead + mine) / s.turn
 end
 
@@ -101,7 +113,7 @@ end
 
 local function Eligible(s, ctx)
   return ns.RefPrice(s) >= ctx.minPrice and s.nobs >= ns.MIN_OBS_FOR_USUAL
-     and (not ctx.hasTurnover or s.turn == 0 or s.turn >= ctx.minTurn)
+     and not ns.DoesNotSell(s) and (s.turn == nil or s.turn >= ctx.minTurn)
 end
 
 -------------------------------------------------------------------- deals
@@ -111,14 +123,17 @@ end
 -- buying, and how many units are ahead of you.
 function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
   if not s and not (vendorPrice and vendorPrice > 0) then return nil end
-  local trusted = s and s.nobs >= ns.MIN_OBS_FOR_USUAL and ns.RefPrice(s) >= ctx.minPrice and (s.conf or 1) >= 0.2
+  local trusted = s and s.nobs >= ns.MIN_OBS_FOR_USUAL and ns.RefPrice(s) >= ctx.minPrice and (s.conf or 1) >= 0.4
+     and not ns.DoesNotSell(s)
   local vend = vendorPrice or 0
   table.sort(units, function(a, b) return a[1] < b[1] end)
 
+  local takenAtHighest = 0
   local function pass(net)
     local maxAH = floor(net * 100 / (100 + ctx.dealPct))
     local cap = ns.Absorb(s)
     local qty, cost, value, cheapest, highest, exact, ahQty, vendQty = 0, 0, 0, nil, 0, true, 0, 0
+    takenAtHighest = 0
     for _, u in ipairs(units) do
       local p, q = u[1], u[2] or 1
       if u[2] == nil then exact = false end
@@ -133,7 +148,8 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
       if take > 0 then
         qty, cost = qty + take, cost + p * take
         if not cheapest or p < cheapest then cheapest = p end
-        if p > highest then highest = p end
+        if p > highest then highest, takenAtHighest = p, 0 end
+        if p == highest then takenAtHighest = takenAtHighest + take end
       end
     end
     return qty, cost, value, cheapest, highest, exact, ahQty
@@ -145,11 +161,14 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
   if qty == 0 then return nil end
   local ahead
   if ahQty > 0 and ladder then
-    -- after you buy, the next listing above what you bought sets the price you compete with
-    local nextP
+    -- after you buy, the cheapest listing you DIDN'T buy sets the price you compete with: units left
+    -- at the price you stopped at, or else the next listing above it
+    local nextP, atHighest = nil, 0
     for _, u in ipairs(ladder) do
+      if u[1] == highest then atHighest = atHighest + u[2] end
       if u[1] > highest and (not nextP or u[1] < nextP) then nextP = u[1] end
     end
+    if atHighest > takenAtHighest then nextP = highest end
     if nextP and nextP < ns.RefPrice(s) then
       post = floor(nextP * (1 - ns.UNDERCUT))
       net = ns.NetSale(id, s, ctx, post)
@@ -164,7 +183,7 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
   local d = {
     id = id, src = src, ts = ts, price = cheapest, qty = qty, exact = exact, cost = cost,
     profit = value - cost, vendor = ahQty == 0, vendorPrice = vend, resale = net, post = post,
-    usual = s and s.usual or 0, ref = s and ns.RefPrice(s) or 0, turn = s and s.turn or 0, conf = s and s.conf,
+    usual = s and s.usual or 0, ref = s and ns.RefPrice(s) or 0, turn = s and s.turn, conf = s and s.conf,
     trend = s and s.trend, daysToSell = days,
     discount = s and ns.RefPrice(s) > 0 and floor(100 - cheapest * 100 / ns.RefPrice(s) + 0.5) or nil,
   }
@@ -179,6 +198,11 @@ end
 -- From the listings you last saw (not yours): 1c under the cheapest, unless it's a lone cheap listing
 -- well under normal - then post just under the next price instead of racing it down.
 function ns.PostPrice(s, ladder, liveMin)
+  local cap = floor(1.2 * max(ns.RefPrice(s), s.usual or 0))   -- never value above ~normal
+  local function capped(p, why)
+    if p > cap then return cap, "capped near normal price" end
+    return p, why
+  end
   local prices = {}
   if ladder then for _, u in ipairs(ladder) do prices[#prices + 1] = u[1] end end
   if liveMin then prices[#prices + 1] = liveMin end
@@ -186,15 +210,16 @@ function ns.PostPrice(s, ladder, liveMin)
   local ref = ns.RefPrice(s)
   local lowest = prices[1]
   if not lowest then return floor(ref * (1 - ns.UNDERCUT)), "no recent prices - scan first", false, true end
-  if lowest >= ref * 0.85 then return max(1, lowest - 1), "1c under the cheapest" end
+  if lowest >= ref * 0.85 then return capped(max(1, lowest - 1), "1c under the cheapest") end
   for i = 2, #prices do
-    if prices[i] >= ref * 0.85 then return max(1, prices[i] - 1), "ignoring very cheap listing(s)" end
+    if prices[i] >= ref * 0.85 then return capped(max(1, prices[i] - 1), "ignoring very cheap listing(s)") end
   end
   return floor(ref * (1 - ns.UNDERCUT)), "everything listed is very cheap", true
 end
 
-local function UnitsAhead(ladder, price, fallbackQty)
-  if not ladder then return fallbackQty or 0 end
+-- Units listed at or below your price (you normally post 1c under the cheapest, so usually 0).
+local function UnitsAhead(ladder, price)
+  if not ladder then return 0 end
   local n = 0
   for _, u in ipairs(ladder) do if u[1] <= price then n = n + u[2] end end
   return n
@@ -216,10 +241,12 @@ function ns.BuildSell(bag, stats, ctx)
       local hold
       r.post, r.postWhy, hold, r.stale = ns.PostPrice(s, ladder, live and ctx.now - live.ts <= 3600 and live.price or nil)
       r.ahEach = ns.NetSale(b.id, s, ctx, r.post)
-      r.days = ns.DaysToSell(s, UnitsAhead(ladder, r.post, s.qty), b.count)
+      r.days = ns.DaysToSell(s, UnitsAhead(ladder, r.post), b.count)
       r.value = max(r.ahEach, r.vendorEach) * b.count
       if r.vendorEach > 0 and r.vendorEach >= r.ahEach then
         r.advice = "vendor"
+      elseif ns.DoesNotSell(s) then
+        r.advice = "nosale"
       elseif r.days and r.days > ns.SATURATED_DAYS then
         r.advice = "saturated"
       elseif hold then
@@ -232,8 +259,9 @@ function ns.BuildSell(bag, stats, ctx)
       total = total + r.value
       r.score = r.value
       out[#out + 1] = r
-    elseif vendor > 0 then
+    else
       total = total + vendor
+      out[#out + 1] = { id = b.id, count = b.count, vendorEach = b.vendor or 0, nodata = true, score = vendor - 1e9 }
     end
   end
   table.sort(out, function(a, b) return a.score > b.score end)
@@ -292,10 +320,14 @@ end
 function ns.BuildFarm(stats, ctx)
   local out = {}
   for id, s in pairs(stats) do
-    if ns.RefPrice(s) >= ctx.minPrice and s.nobs >= ns.MIN_OBS_FOR_USUAL and s.turn >= max(0.5, ctx.minTurn) then
+    local gatherable = not ctx.isGatherable or ctx.isGatherable(id)
+    if gatherable and ns.RefPrice(s) >= ctx.minPrice and s.nobs >= ns.MIN_OBS_FOR_USUAL
+       and s.turn and s.turn >= max(0.5, ctx.minTurn) then
       local r = Row(id, s)
       r.each = ns.NetSale(id, s, ctx)
-      r.perDay = floor(r.each * min(s.turn, 200))   -- what the whole market buys per day
+      -- what one seller can realistically move: a quarter of the market, at most ~2 days' absorption
+      r.share = max(1, min(s.turn * 0.25, ns.Absorb(s)))
+      r.perDay = floor(r.each * r.share)
       r.score = r.perDay * (s.conf or 1)
       if r.each > 0 then out[#out + 1] = r end
     end
@@ -308,7 +340,7 @@ end
 function ns.BuildFlip(stats, ctx)
   local out = {}
   for id, s in pairs(stats) do
-    if Eligible(s, ctx) and s.turn >= 1 then
+    if Eligible(s, ctx) and s.turn and s.turn >= 1 then
       local r = Row(id, s)
       if r.lowH then
         r.net = ns.NetSale(id, s, ctx, floor(r.highPrice * (1 - ns.UNDERCUT))) - r.lowPrice
