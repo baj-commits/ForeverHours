@@ -103,6 +103,35 @@ function ns.TrendText(s)
   return ""
 end
 
+-------------------------------------------------------------------- outside prices (e.g. Auctionator)
+ns.EXT_MAX_AGE = 3      -- days: an outside price last seen longer ago than this isn't used
+ns.EXT_EXTRA_PCT = 15   -- deals priced off an outside price need this much more profit on top of dealPct
+
+-- Stand-in stats for an item ForeverHours hasn't seen enough: one outside price (another addon's
+-- latest lowest price), no hour pattern, unknown sales speed. nil if there's no usable price.
+function ns.ExternalStats(price, ageDays, source)
+  if type(price) ~= "number" or price <= 0 then return nil end
+  if type(ageDays) ~= "number" or ageDays > ns.EXT_MAX_AGE then return nil end
+  return {
+    base = price, low = price, usual = price, min = price, mkt = price, qty = 0, trend = 0,
+    nobs = ns.MIN_OBS_FOR_USUAL, days = 1, conf = 0.4, hours = {}, hoursN = {}, noise = 0,
+    external = source or "another addon", extAge = ageDays,
+  }
+end
+
+-- ForeverHours' own stats when there are enough, otherwise the outside price (ctx.external), if any.
+function ns.StatsOr(s, ctx, id)
+  if s and s.nobs >= ns.MIN_OBS_FOR_USUAL then return s end
+  return (ctx and ctx.external and ctx.external(id)) or s
+end
+
+-- "price from Auctionator, seen today" (empty for ForeverHours' own stats).
+function ns.ExternalText(source, ageDays)
+  if not source then return "" end
+  local when = (ageDays or 0) < 1 and "today" or ageDays < 2 and "yesterday" or ("%d days ago"):format(ageDays)
+  return ("|cffffc857price from %s, seen %s|r"):format(source, when)
+end
+
 local function Row(id, s)
   local r = { id = id, usual = s.usual, base = s.base, ref = ns.RefPrice(s), turn = s.turn, nobs = s.nobs,
               qty = s.qty, conf = s.conf, trend = s.trend }
@@ -127,10 +156,12 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
      and not ns.DoesNotSell(s)
   local vend = vendorPrice or 0
   table.sort(units, function(a, b) return a[1] < b[1] end)
+  -- one outside price is weaker evidence than ForeverHours' own history: ask for a bigger margin
+  local dealPct = ctx.dealPct + ((s and s.external) and ns.EXT_EXTRA_PCT or 0)
 
   local takenAtHighest = 0
   local function pass(net)
-    local maxAH = floor(net * 100 / (100 + ctx.dealPct))
+    local maxAH = floor(net * 100 / (100 + dealPct))
     local cap = ns.Absorb(s)
     local qty, cost, value, cheapest, highest, exact, ahQty, vendQty = 0, 0, 0, nil, 0, true, 0, 0
     takenAtHighest = 0
@@ -184,7 +215,7 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
     id = id, src = src, ts = ts, price = cheapest, qty = qty, exact = exact, cost = cost,
     profit = value - cost, vendor = ahQty == 0, vendorPrice = vend, resale = net, post = post,
     usual = s and s.usual or 0, ref = s and ns.RefPrice(s) or 0, turn = s and s.turn, conf = s and s.conf,
-    trend = s and s.trend, daysToSell = days,
+    trend = s and s.trend, daysToSell = days, external = s and s.external, extAge = s and s.extAge,
     discount = s and ns.RefPrice(s) > 0 and floor(100 - cheapest * 100 / ns.RefPrice(s) + 0.5) or nil,
   }
   if s then
@@ -231,11 +262,12 @@ function ns.BuildSell(bag, stats, ctx)
   local out, total = {}, 0
   local cur = ns.CurrentUTCHour(ctx.now)
   for _, b in ipairs(bag) do
-    local s = stats[b.id]
+    local s = ns.StatsOr(stats[b.id], ctx, b.id)
     local vendor = (b.vendor or 0) * b.count
     if s and s.nobs >= ns.MIN_OBS_FOR_USUAL then
       local r = Row(b.id, s)
       r.count, r.vendorEach = b.count, b.vendor or 0
+      r.external, r.extAge = s.external, s.extAge
       local ladder = ctx.ladder and ctx.ladder[b.id]
       local live = ctx.live and ctx.live[b.id]
       local hold

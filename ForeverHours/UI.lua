@@ -276,7 +276,7 @@ local function FillRow(row, r, now, stats)
       row.valueSub:SetText(format("Buy %d at %s (%s) · resell at %s", qty, Money(r.price),
         r.discount and Under(r.discount) or "cheap", Money(r.post)))
     end
-    local label = s and ns.ConfLabel(s.conf) or ""
+    local label = r.external and ns.ExternalText(r.external, r.extAge) or (s and ns.ConfLabel(s.conf) or "")
     if label == "" and s then label = ns.TrendText(s) end
     row.stripNote:SetText(format("%s %s%s%s", r.src == "full scan" and "scan" or "seen", Ago(r.ts, now),
       r.daysToSell and (" · " .. Days(r.daysToSell)) or "", label ~= "" and (" · " .. label) or ""))
@@ -317,7 +317,9 @@ local function FillRow(row, r, now, stats)
       elseif r.advice == "wait" then adv = format("%sPost at %s|r for %s", WARN, HourText(r.adviceH, now), Money(r.post))
       else adv = format("%sPost now|r at %s", GOOD, Money(r.post)) end
       row.valueSub:SetText(adv)
-      if r.advice == "vendor" or r.advice == "hold" or r.advice == "saturated" or r.advice == "nosale" then
+      if r.external then
+        row.stripNote:SetText(ns.ExternalText(r.external, r.extAge))
+      elseif r.advice == "vendor" or r.advice == "hold" or r.advice == "saturated" or r.advice == "nosale" then
         row.stripNote:SetText("")
       else
         row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and (" · " .. Days(r.days)) or "") .. "|r")
@@ -844,13 +846,13 @@ local function SellHelper(sellFrame)
     p.frame, p.loc = self, loc
     local link = loc and C_Item and C_Item.GetItemLink and select(2, pcall(C_Item.GetItemLink, loc))
     local key = type(link) == "string" and ns.KeyFromLink(link)
-    local s = key and ns.Store():Stats(key, ns.Now())
+    local ctx = ns.Context()
+    local s = key and ns.StatsOr(ns.Store():Stats(key, ns.Now()), ctx, key)
     if not s then
       if key then p.t1:SetText("|cff4fc3f7ForeverHours|r: no prices learned yet") p.t2:SetText("Scan the AH to learn this item") p.use:Hide() p:Show()
       else p:Hide() end
       return
     end
-    local ctx = ns.Context()
     local live = ns.live[key]
     local price, why, _, stale = ns.PostPrice(s, ctx.ladder and ctx.ladder[key], live and ctx.now - live.ts <= 3600 and live.price or nil)
     p.price, p.key = price, key
@@ -867,6 +869,7 @@ local function SellHelper(sellFrame)
     local days = ns.DaysToSell(s, ahead, stack)
     p.t1:SetText("Post at " .. Money(price) .. DIM .. "  (" .. why .. ")|r")
     local bits = { "you keep ~" .. Money(keep) }
+    if s.external then bits[#bits + 1] = ns.ExternalText(s.external, s.extAge) end
     if days == math.huge then bits[#bits + 1] = WARN .. "hardly sells here|r"
     elseif days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
     if vend >= keep and vend > 0 then bits[#bits + 1] = WARN .. "vendor pays more (" .. Money(vend) .. ")|r" end
@@ -978,6 +981,7 @@ local HELP_ALL = {
   "/fh flip N - flips need an N% swing      /fh fee N or auto - AH fee (auto: 5%, Blackwater 15%)",
   "/fh min 10s - ignore cheaper items       /fh hours N - shopping list looks N hours ahead",
   "/fh sound, /fh tooltip, /fh autoopen, /fh dock, /fh minimap - turn each on or off",
+  "/fh auctionator - use Auctionator's prices for items without enough history (on by default)",
   "/fh house normal/pvp/rp/rppvp/hardcore/auto - correct the detected ruleset",
   "Key binding (Keybindings > AddOns): ForeverHours - next sniper search, one item per press",
 }
@@ -1025,6 +1029,12 @@ SlashCmdList.FOREVERHOURS = function(msg)
   elseif cmd == "min" and ParseMoney(arg) then S.minPrice = ParseMoney(arg) ns.Print("ignoring items under " .. Money(S.minPrice) .. ".")
   elseif cmd == "turn" and n then S.minTurn = max(0, n) ns.Print("minimum leaving AH per day: " .. S.minTurn .. ".")
   elseif cmd == "sound" then S.sound = not ns.Setting("sound") ns.Print("sniper sound " .. (S.sound and "on" or "off") .. ".")
+  elseif cmd == "auctionator" then
+    S.auctionator = not ns.Setting("auctionator")
+    ns.ClearExternal()
+    local found = Auctionator and Auctionator.API and Auctionator.API.v1
+    ns.Print("Auctionator prices for items without enough history: " .. (S.auctionator and "on" or "off") .. "."
+      .. ((S.auctionator and not found) and " (Auctionator isn't loaded.)" or ""))
   elseif cmd == "tooltip" then S.tooltip = not ns.Setting("tooltip") ns.Print("tooltip lines " .. (S.tooltip and "on" or "off") .. ".")
   elseif cmd == "minimap" then
     ForeverHoursDB.minimap = ForeverHoursDB.minimap or { angle = 200 }

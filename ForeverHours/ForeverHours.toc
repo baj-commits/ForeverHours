@@ -5,6 +5,7 @@
 ## Version: 1.2.2
 ## IconTexture: Interface\AddOns\ForeverHours\Media\ForeverHours
 ## SavedVariables: ForeverHoursDB
+## OptionalDeps: Auctionator
 ## X-Category: Auction & Economy
 ## AddonCompartmentFunc: ForeverHours_OnCompartmentClick
 

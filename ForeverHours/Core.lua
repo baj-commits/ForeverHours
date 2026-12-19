@@ -23,6 +23,7 @@ ns.DEFAULTS = {
   openWithAH = true,  -- open (docked beside the AH) when you open the auction house
   dock = true,
   advanced = false,   -- show the Flip tab and the settings in Help
+  auctionator = true, -- use Auctionator's saved prices for items ForeverHours hasn't seen enough
 }
 
 function ns.Setting(k)
@@ -116,6 +117,7 @@ function ns.Store()
   if store then
     store:Flush()
     store:Evict()
+    if ns.ClearExternal then ns.ClearExternal() end
     ns.live, ns.ladder, ns.ladderAt, ns.deals, ns.mine = {}, {}, {}, {}, {}
     if ns.CancelStatsJob then ns.CancelStatsJob() end
   end
@@ -222,6 +224,33 @@ local function IsGatherable(key)
   return classID == nil or classID == 7
 end
 
+-------------------------------------------------------------------- outside prices (Auctionator)
+-- If Auctionator is installed, its saved prices stand in for items ForeverHours hasn't seen enough
+-- yet. Auctionator keeps the latest lowest price per item (from its scans, or from ForeverHours' or
+-- your own scans it also reads), and the day it last saw it. Only plain items (random-suffix gear is
+-- keyed differently), not at Blackwater (Auctionator may not keep the neutral AH apart), and only
+-- prices seen in the last few days (ns.EXT_MAX_AGE).
+local extCache, extCacheAt = {}, 0
+
+function ns.ExternalPrice(key)
+  if not ns.Setting("auctionator") or ns.neutral or type(key) ~= "number" then return nil end
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not (api and api.GetAuctionPriceByItemID and api.GetAuctionAgeByItemID) then return nil end
+  local now = Now()
+  if now - extCacheAt > 300 then extCache, extCacheAt = {}, now end   -- re-read after its next scan
+  local c = extCache[key]
+  if c == nil then
+    local okP, price = pcall(api.GetAuctionPriceByItemID, "ForeverHours", key)
+    local okA, age = pcall(api.GetAuctionAgeByItemID, "ForeverHours", key)
+    c = (okP and okA and ns.ExternalStats(price, age, "Auctionator")) or false
+    extCache[key] = c
+  end
+  return c or nil
+end
+
+-- Forget cached outside prices (setting toggled, or you changed auction house).
+function ns.ClearExternal() extCache, extCacheAt = {}, 0 end
+
 function ns.Context(sum)
   sum = sum or ns.Store():Summary(Now())
   return {
@@ -229,6 +258,7 @@ function ns.Context(sum)
     dealPct = ns.Setting("dealPct"), flipPct = ns.Setting("flipPct"), cutPct = ns.CutPct(),
     minPrice = ns.Setting("minPrice"), minTurn = ns.Setting("minTurn"), live = ns.live,
     hasTurnover = sum.turnReady, deposit = ns.Deposit, ladder = ladderProxy, isGatherable = IsGatherable,
+    external = ns.ExternalPrice,
   }
 end
 
@@ -347,7 +377,7 @@ local function OnBrowseResults(added)
     if id and price and price >= floorP and not r.containsOwnerItem then
       ns.live[id] = { price = price, ts = now }
       st:Observe(id, now, price, nil, nil)
-      AddDeal(ns.DealFor(id, { { price } }, st:Stats(id, now), ctx, ns.VendorPrice(id), "AH browse", now), sniper)
+      AddDeal(ns.DealFor(id, { { price } }, ns.StatsOr(st:Stats(id, now), ctx, id), ctx, ns.VendorPrice(id), "AH browse", now), sniper)
       touched[id] = true
       n = n + 1
     end
@@ -372,7 +402,8 @@ local function ApplyListings(key, others, mineList, now)
   if others[1] then
     local units = {}
     for i, u in ipairs(others) do units[i] = { u[1], u[2] } end
-    AddDeal(ns.DealFor(key, units, st:Stats(key, now), ns.Context(), ns.VendorPrice(key), "AH search", now, others))
+    local ctx = ns.Context()
+    AddDeal(ns.DealFor(key, units, ns.StatsOr(st:Stats(key, now), ctx, key), ctx, ns.VendorPrice(key), "AH search", now, others))
   end
   ns.UpdateStats({ [key] = true }, now)
   if ns.OnListingsUpdated then ns.OnListingsUpdated(key) end
@@ -481,7 +512,7 @@ local function ProcessScan(units, ts, skip)
       st:Observe(id, ts, lowest, market, qty)
       ns.live[id] = { price = lowest, ts = ts }
     end
-    local d = ns.DealFor(id, list, st:Stats(id, ts), ctx, ns.VendorPrice(id), "full scan", ts, list)
+    local d = ns.DealFor(id, list, ns.StatsOr(st:Stats(id, ts), ctx, id), ctx, ns.VendorPrice(id), "full scan", ts, list)
     if d then AddDeal(d) deals = deals + 1 end
   end, function()
     scan.state = "idle"
