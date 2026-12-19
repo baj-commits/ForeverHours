@@ -1,5 +1,7 @@
 # ForeverHours — created by Baj
 
+**Current version: 1.2.2** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md)
+
 Make gold on the **World of Warcraft: Forever** auction house. ForeverHours learns your auction house's prices while you play and tells you what to buy, what to sell, and when. Everything runs inside the game, with no apps or websites.
 
 ## Install

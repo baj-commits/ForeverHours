@@ -1,0 +1,51 @@
+# ForeverHours changelog
+
+Created by Baj. Newest version first.
+
+## 1.2.2
+- Learns from AH item searches: clicking into an item gives fresh listings, your own auctions, undercut alerts and sell-window prices without a full scan.
+- Full scans retry rows the game hadn't loaded yet instead of mis-pricing random-suffix gear.
+- Best hours: browsing no longer makes the hours you play look cheap; swings smaller than normal price scatter are ignored; trends need more data.
+- "Sells per day" is unknown until measured, and items watched for hours without selling are marked "hardly sells" (never deals, hold or vendor in My Bags).
+- More honest profit: deposits counted for reposts until sold; resale accounts for cheap units left on the AH; posting prices capped near normal.
+- Farming lists trade goods only and counts a realistic share of the market.
+- Sales are counted by comparing listings price by price, and older sales fade by calendar time.
+- Your auctions are told apart from others' by your character names; per-unit prices are read from the item type.
+- Deposits of 0 are no longer trusted.
+- Learns from full scans started by other addons.
+- New key binding: one sniper search per key press. Automatic searches that the game blocks are remembered for the session.
+- Beeps again when a cheaper listing of a known deal appears, and only for the sniper's own searches.
+- `/fh house` corrects the detected ruleset. Your auction house is announced once per session.
+- Icons work whatever the addon folder is called, with a warning if the folder is misnamed.
+- Bag items without enough history are listed as "not enough data". Deals show "few sightings" and trends. Use is greyed out when there are no recent prices.
+- Lower memory use. Every saved auction house is tidied at login. Settings changes no longer recompute all prices.
+- New offline test runner (`tests/run.lua`, 15 tests) for the price maths. It runs on Lua 5.1 through 5.5, and isn't part of the addon.
+- Code cleanup so it also loads on newer Lua versions (no change in game).
+
+## 1.2.1
+- Items from your first scan now show up straight away (before, they appeared only after you closed the AH).
+- Browse results that include your own listing are ignored, so you never undercut yourself.
+- Fixed "Sell to a vendor (0c)" when the vendor price hasn't loaded.
+- "No recent prices - scan first" instead of a stale price.
+- The Shopping list uses the same "normal" price as the other tabs, and says "cheap around now" during the cheap hour.
+- Back to your faction's prices after leaving Blackwater.
+- Safer handling of your own auctions (per-unit or per-stack prices) and of gear variants.
+- The sniper doesn't search over your own category browsing.
+- Smoother updates while browsing and sniping.
+- Deals show the actual price to post at.
+- `/fh min 1.5g` works.
+
+## 1.2.0
+- Deals price your resale against the cheapest listing you'd really compete with, and use the lower of recent and 14-day prices. A ↑/↓ trend is shown.
+- Your own auctions are ignored as competition. New undercut alerts in My Bags.
+- "Sells in ~N days" estimates; markets that are too slow are left out or marked "hold".
+- Price helper in the AH sell window.
+- Simpler tabs: Deals · Shopping list · My Bags · Farming · Help. Flip moved to `/fh advanced`. Plainer wording throughout.
+- Blackwater detected from the auctioneer, so it works in every language. The ruleset is re-checked each AH visit.
+- Fixes: scans interrupted by closing the AH are discarded, the sniper can't run twice and pauses while you're in an item, the deposit is per auction house, the Help tab fits the window, the minimap button sits on the minimap edge, and login is faster.
+
+## 1.1.0
+- Separate prices for gear variants, best hours with confidence, realistic profit, posting prices, sniper, AH button, docking, minimap button, getting-started checklist, colour-blind-safe bar.
+
+## 1.0.0
+- First release.
