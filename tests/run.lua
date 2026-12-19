@@ -189,6 +189,43 @@ test("deals off an outside price need the extra margin and say where the price c
   assert(d, "outside price: deal at 70s"); eq(d.external, "Auctionator"); eq(d.extAge, 0)
 end)
 
+test("outside-price deals buy one unit at most", function()
+  local ext = ns.ExternalStats(10000, 0, "Auctionator")
+  local d = ns.DealFor(1, { { 6000, 5 } }, ext, ctx(), 0, "test", T0)
+  assert(d, "deal"); eq(d.qty, 1, "sales speed unknown: one unit")
+  local own = ns.DealFor(1, { { 6000, 5 } }, S(), ctx(), 0, "test", T0)
+  eq(own.qty, 5, "own history with known speed: all five")
+end)
+
+test("Auctionator reader copes with missing, old, failing and empty APIs", function()
+  local function api(price, age)
+    return {
+      GetAuctionPriceByItemID = function(caller, id) assert(caller == "ForeverHours"); return price end,
+      GetAuctionAgeByItemID = function(caller, id) return age end,
+    }
+  end
+  local s = ns.ReadExternal(api(12000, 1), 7)
+  assert(s, "fresh price read"); eq(s.base, 12000); eq(s.external, "Auctionator"); eq(s.extAge, 1)
+  eq(ns.ReadExternal(nil, 7), nil, "Auctionator not loaded")
+  eq(ns.ReadExternal(api(12000, 1), "7:42"), nil, "suffix keys aren't looked up")
+  eq(ns.ReadExternal({ GetAuctionPriceByItemID = function() return 12000 end }, 7), nil, "no age API (old Auctionator)")
+  eq(ns.ReadExternal(api(nil, nil), 7), nil, "never seen")
+  eq(ns.ReadExternal(api(12000, nil), 7), nil, "seen over 21 days ago")
+  eq(ns.ReadExternal(api(12000, 9), 7), nil, "too old for us")
+  local boom = { GetAuctionPriceByItemID = function() error("db not ready") end, GetAuctionAgeByItemID = function() return 0 end }
+  eq(ns.ReadExternal(boom, 7), nil, "price call errors")
+  local boom2 = { GetAuctionPriceByItemID = function() return 5 end, GetAuctionAgeByItemID = function() error("x") end }
+  eq(ns.ReadExternal(boom2, 7), nil, "age call errors")
+end)
+
+test("outside-price labels: long and short forms", function()
+  assert(ns.ExternalText("Auctionator", 0):find("price from Auctionator, seen today", 1, true))
+  assert(ns.ExternalText("Auctionator", 1):find("seen yesterday", 1, true))
+  assert(ns.ExternalText("Auctionator", 3):find("seen 3 days ago", 1, true))
+  assert(ns.ExternalText("Auctionator", 2, true):find("Auctionator · 2d ago", 1, true))
+  eq(ns.ExternalText(nil, 0), "", "own stats: no label")
+end)
+
 test("bag items without history get the outside price, labelled", function()
   local ext = ns.ExternalStats(10000, 2, "Auctionator")
   local c = ctx({ external = function(id) return id == 9 and ext or nil end })

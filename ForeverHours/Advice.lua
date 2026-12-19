@@ -106,6 +106,7 @@ end
 -------------------------------------------------------------------- outside prices (e.g. Auctionator)
 ns.EXT_MAX_AGE = 3      -- days: an outside price last seen longer ago than this isn't used
 ns.EXT_EXTRA_PCT = 15   -- deals priced off an outside price need this much more profit on top of dealPct
+ns.EXT_MAX_UNITS = 1    -- and buy at most this many (sales speed is unknown)
 
 -- Stand-in stats for an item ForeverHours hasn't seen enough: one outside price (another addon's
 -- latest lowest price), no hour pattern, unknown sales speed. nil if there's no usable price.
@@ -125,10 +126,29 @@ function ns.StatsOr(s, ctx, id)
   return (ctx and ctx.external and ctx.external(id)) or s
 end
 
--- "price from Auctionator, seen today" (empty for ForeverHours' own stats).
-function ns.ExternalText(source, ageDays)
+-- Reads one item's outside price from Auctionator's public API (Auctionator.API.v1, passed in so this
+-- stays testable). Returns stand-in stats, or nil when the API is missing or too old, errors, or has
+-- no recent price.
+function ns.ReadExternal(api, itemID, source)
+  if not (api and type(itemID) == "number") then return nil end
+  if type(api.GetAuctionPriceByItemID) ~= "function" or type(api.GetAuctionAgeByItemID) ~= "function" then
+    return nil   -- Auctionator older than its "age" API: we can't tell how fresh the price is
+  end
+  local okP, price = pcall(api.GetAuctionPriceByItemID, "ForeverHours", itemID)
+  if not okP then return nil end
+  local okA, age = pcall(api.GetAuctionAgeByItemID, "ForeverHours", itemID)
+  if not okA then return nil end
+  return ns.ExternalStats(price, age, source or "Auctionator")
+end
+
+-- "price from Auctionator, seen today" (short: "Auctionator · today"); empty for ForeverHours' own stats.
+function ns.ExternalText(source, ageDays, short)
   if not source then return "" end
-  local when = (ageDays or 0) < 1 and "today" or ageDays < 2 and "yesterday" or ("%d days ago"):format(ageDays)
+  ageDays = ageDays or 0
+  if short then
+    return ("|cffffc857%s · %s|r"):format(source, ageDays < 1 and "today" or ("%dd ago"):format(ageDays))
+  end
+  local when = ageDays < 1 and "today" or ageDays < 2 and "yesterday" or ("%d days ago"):format(ageDays)
   return ("|cffffc857price from %s, seen %s|r"):format(source, when)
 end
 
@@ -163,6 +183,8 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
   local function pass(net)
     local maxAH = floor(net * 100 / (100 + dealPct))
     local cap = ns.Absorb(s)
+    -- an outside price says nothing about how fast it sells: don't tie up gold in more than one
+    if s and s.external then cap = min(cap, ns.EXT_MAX_UNITS) end
     local qty, cost, value, cheapest, highest, exact, ahQty, vendQty = 0, 0, 0, nil, 0, true, 0, 0
     takenAtHighest = 0
     for _, u in ipairs(units) do

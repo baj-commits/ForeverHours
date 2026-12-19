@@ -57,6 +57,7 @@ Make gold on the **World of Warcraft: Forever** auction house. ForeverHours lear
 - Prices are what your scans saw, not promises. "Sells per day" counts listings that disappeared between scans, which includes cancelled and expired ones.
 - History is saved when you log out or `/reload`. The last 14 days are used, and items not seen for 21 days are forgotten. `/fh reset` forgets the current auction house.
 - The deposit is the game's own number where it gives one; otherwise it's estimated from the vendor price.
+- If Auctionator is installed, its latest prices fill in for items ForeverHours hasn't seen enough yet (seen in the last 3 days, not at Blackwater). Those rows say "Auctionator"; deals based on them need a bigger margin and buy one at most. `/fh auctionator` turns this off.
 - After a daylight-saving change, best hours can be an hour off for about two weeks.
 - Stars (your Shopping list) are shared by all your auction houses.
 - It also learns from full scans started by other addons, such as Auctionator.

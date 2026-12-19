@@ -276,7 +276,8 @@ local function FillRow(row, r, now, stats)
       row.valueSub:SetText(format("Buy %d at %s (%s) · resell at %s", qty, Money(r.price),
         r.discount and Under(r.discount) or "cheap", Money(r.post)))
     end
-    local label = r.external and ns.ExternalText(r.external, r.extAge) or (s and ns.ConfLabel(s.conf) or "")
+    local label = r.external and (ns.ExternalText(r.external, r.extAge, true) .. DIM .. " · sales speed unknown|r")
+      or (s and ns.ConfLabel(s.conf) or "")
     if label == "" and s then label = ns.TrendText(s) end
     row.stripNote:SetText(format("%s %s%s%s", r.src == "full scan" and "scan" or "seen", Ago(r.ts, now),
       r.daysToSell and (" · " .. Days(r.daysToSell)) or "", label ~= "" and (" · " .. label) or ""))
@@ -869,7 +870,7 @@ local function SellHelper(sellFrame)
     local days = ns.DaysToSell(s, ahead, stack)
     p.t1:SetText("Post at " .. Money(price) .. DIM .. "  (" .. why .. ")|r")
     local bits = { "you keep ~" .. Money(keep) }
-    if s.external then bits[#bits + 1] = ns.ExternalText(s.external, s.extAge) end
+    if s.external then bits[#bits + 1] = ns.ExternalText(s.external, s.extAge, true) end
     if days == math.huge then bits[#bits + 1] = WARN .. "hardly sells here|r"
     elseif days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
     if vend >= keep and vend > 0 then bits[#bits + 1] = WARN .. "vendor pays more (" .. Money(vend) .. ")|r" end

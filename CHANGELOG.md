@@ -2,6 +2,9 @@
 
 Created by Baj. Newest version first.
 
+## Unreleased
+- Uses Auctionator's prices (if installed) for items without enough history: Deals, My Bags and the sell-window helper. Only prices seen in the last 3 days, plain items only, not at Blackwater. Rows say "Auctionator"; deals based on them need 15 points more profit and buy one at most. `/fh auctionator` turns it off.
+
 ## 1.2.2
 - Learns from AH item searches: clicking into an item gives fresh listings, your own auctions, undercut alerts and sell-window prices without a full scan.
 - Full scans retry rows the game hadn't loaded yet instead of mis-pricing random-suffix gear.

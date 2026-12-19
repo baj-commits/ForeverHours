@@ -226,30 +226,36 @@ end
 
 -------------------------------------------------------------------- outside prices (Auctionator)
 -- If Auctionator is installed, its saved prices stand in for items ForeverHours hasn't seen enough
--- yet. Auctionator keeps the latest lowest price per item (from its scans, or from ForeverHours' or
--- your own scans it also reads), and the day it last saw it. Only plain items (random-suffix gear is
--- keyed differently), not at Blackwater (Auctionator may not keep the neutral AH apart), and only
--- prices seen in the last few days (ns.EXT_MAX_AGE).
-local extCache, extCacheAt = {}, 0
+-- yet. Auctionator keeps the latest lowest price per item from its scans, and the day it last saw it.
+-- On Forever it keeps one price list per ruleset and faction, like ForeverHours, but no separate one
+-- for the neutral Blackwater AH. So: plain items only (random-suffix gear is keyed differently), not
+-- at Blackwater, and only prices seen in the last few days (ns.EXT_MAX_AGE).
+-- Caveat: prices from an Auctionator scan done AT Blackwater are filed under your faction.
+local extCache, extCacheAt, extHooked = {}, 0, false
+
+-- Forget cached outside prices (Auctionator's prices changed, setting toggled, or you changed AH).
+function ns.ClearExternal() extCache, extCacheAt = {}, 0 end
 
 function ns.ExternalPrice(key)
   if not ns.Setting("auctionator") or ns.neutral or type(key) ~= "number" then return nil end
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
-  if not (api and api.GetAuctionPriceByItemID and api.GetAuctionAgeByItemID) then return nil end
+  if not api then return nil end
+  -- Auctionator tells us when its prices change (after its scans); the timer is only a backstop
+  if not extHooked then
+    extHooked = true
+    if type(api.RegisterForDBUpdate) == "function" then
+      pcall(api.RegisterForDBUpdate, "ForeverHours", function() ns.ClearExternal() ns.RefreshSoon() end)
+    end
+  end
   local now = Now()
-  if now - extCacheAt > 300 then extCache, extCacheAt = {}, now end   -- re-read after its next scan
+  if now - extCacheAt > 900 then extCache, extCacheAt = {}, now end
   local c = extCache[key]
   if c == nil then
-    local okP, price = pcall(api.GetAuctionPriceByItemID, "ForeverHours", key)
-    local okA, age = pcall(api.GetAuctionAgeByItemID, "ForeverHours", key)
-    c = (okP and okA and ns.ExternalStats(price, age, "Auctionator")) or false
+    c = ns.ReadExternal(api, key, "Auctionator") or false
     extCache[key] = c
   end
   return c or nil
 end
-
--- Forget cached outside prices (setting toggled, or you changed auction house).
-function ns.ClearExternal() extCache, extCacheAt = {}, 0 end
 
 function ns.Context(sum)
   sum = sum or ns.Store():Summary(Now())
