@@ -869,36 +869,9 @@ f:SetScript("OnEvent", function(_, event, arg1)
   elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
     OnBrowseResults(arg1)
   elseif event == "OWNED_AUCTIONS_UPDATED" then
-    local list = {}
-    local n = C_AuctionHouse.GetNumOwnedAuctions and C_AuctionHouse.GetNumOwnedAuctions() or 0
-    for i = 1, n do
-      local a = C_AuctionHouse.GetOwnedAuctionInfo(i)
-      local active = a and (a.status == 0 or (Enum.AuctionStatus and a.status == Enum.AuctionStatus.Active))
-      if active and a.buyoutAmount and a.quantity and a.quantity > 0 then
-        local key = (a.itemLink and ns.KeyFromLink(a.itemLink)) or ns.KeyFromItemKey(a.itemKey)
-        if key then
-          -- commodities report a price per unit; other items a price per auction
-          local unit = floor(a.buyoutAmount / a.quantity)
-          local info
-          if C_AuctionHouse.GetItemKeyInfo and a.itemKey then
-            local ok, ki = pcall(C_AuctionHouse.GetItemKeyInfo, a.itemKey)
-            if ok then info = ki end
-          end
-          if info and info.isCommodity ~= nil then
-            if info.isCommodity then unit = a.buyoutAmount end
-          elseif a.quantity > 1 then
-            -- item info not loaded yet: fall back to whichever reading fits known prices
-            local s = ns.Store():Stats(key, Now())
-            if s then
-              local ref = ns.RefPrice(s)
-              local function off(u) return math.abs(math.log(math.max(u, 1) / math.max(ref, 1))) end
-              if off(a.buyoutAmount) < off(unit) then unit = a.buyoutAmount end
-            end
-          end
-          list[#list + 1] = { key = key, unit = unit, qty = a.quantity }
-        end
-      end
-    end
+    local list = ns.ReadOwnedAuctions(C_AuctionHouse, function(a)
+      return (a.itemLink and ns.KeyFromLink(a.itemLink)) or (a.itemKey and ns.KeyFromItemKey(a.itemKey))
+    end, Enum.AuctionStatus and Enum.AuctionStatus.Active)
     ns.mine, ns.mineTs = list, Now()
     ns.version = ns.version + 1
     ns.RefreshSoon()

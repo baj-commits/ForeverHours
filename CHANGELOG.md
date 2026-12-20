@@ -2,6 +2,9 @@
 
 Created by Baj. Newest version first.
 
+## Unreleased
+- Your auctions of stackable items that aren't commodities are priced per unit, the same as search results, so undercut alerts and My Bags compare like with like.
+
 ## 1.2.2
 - Learns from AH item searches: clicking into an item gives fresh listings, your own auctions, undercut alerts and sell-window prices without a full scan.
 - Full scans retry rows the game hadn't loaded yet instead of mis-pricing random-suffix gear.
