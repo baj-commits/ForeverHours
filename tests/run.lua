@@ -196,5 +196,82 @@ test("a stack of 5 listed at 10g each is undercut by a 9g item search result", f
   eq(#rows, 0, "a dearer listing is not an undercut")
 end)
 
+-------------------------------------------------------------------- outside prices (Auctionator)
+test("outside price: used only when fresh and positive", function()
+  assert(ns.ExternalStats(10000, 0, "X"), "seen today")
+  assert(ns.ExternalStats(10000, ns.EXT_MAX_AGE, "X"), "at the age limit")
+  eq(ns.ExternalStats(10000, ns.EXT_MAX_AGE + 1, "X"), nil, "too old")
+  eq(ns.ExternalStats(10000, nil, "X"), nil, "age unknown (Auctionator: over 21 days)")
+  eq(ns.ExternalStats(0, 0, "X"), nil, "no price")
+  eq(ns.ExternalStats(nil, 0, "X"), nil, "no price")
+  local s = ns.ExternalStats(10000, 1, "X")
+  eq(s.turn, nil, "sales speed unknown"); eq(ns.Pattern(s), nil, "no hour pattern")
+end)
+
+test("own stats win; the outside price fills in only when they're thin", function()
+  local ext = ns.ExternalStats(20000, 0, "X")
+  local c = ctx({ external = function() return ext end })
+  local own = S()
+  eq(ns.StatsOr(own, c, 1), own, "enough history: own stats")
+  eq(ns.StatsOr(S({ nobs = 2 }), c, 1), ext, "thin history: outside price")
+  eq(ns.StatsOr(nil, c, 1), ext, "no history: outside price")
+  eq(ns.StatsOr(nil, ctx(), 1), nil, "no outside source")
+end)
+
+test("deals off an outside price need the extra margin and say where the price came from", function()
+  local ext = ns.ExternalStats(10000, 0, "Auctionator")
+  -- resale ~9405 after the 5% cut: own stats allow buying up to ~85s, an outside price only ~75s
+  assert(ns.DealFor(1, { { 8000, 1 } }, S(), ctx(), 0, "test", T0), "own history: deal at 80s")
+  eq(ns.DealFor(1, { { 8000, 1 } }, ext, ctx(), 0, "test", T0), nil, "outside price: 80s isn't enough")
+  local d = ns.DealFor(1, { { 7000, 1 } }, ext, ctx(), 0, "test", T0)
+  assert(d, "outside price: deal at 70s"); eq(d.external, "Auctionator"); eq(d.extAge, 0)
+end)
+
+test("outside-price deals buy one unit at most", function()
+  local ext = ns.ExternalStats(10000, 0, "Auctionator")
+  local d = ns.DealFor(1, { { 6000, 5 } }, ext, ctx(), 0, "test", T0)
+  assert(d, "deal"); eq(d.qty, 1, "sales speed unknown: one unit")
+  local own = ns.DealFor(1, { { 6000, 5 } }, S(), ctx(), 0, "test", T0)
+  eq(own.qty, 5, "own history with known speed: all five")
+end)
+
+test("Auctionator reader copes with missing, old, failing and empty APIs", function()
+  local function api(price, age)
+    return {
+      GetAuctionPriceByItemID = function(caller, id) assert(caller == "ForeverHours"); return price end,
+      GetAuctionAgeByItemID = function(caller, id) return age end,
+    }
+  end
+  local s = ns.ReadExternal(api(12000, 1), 7)
+  assert(s, "fresh price read"); eq(s.base, 12000); eq(s.external, "Auctionator"); eq(s.extAge, 1)
+  eq(ns.ReadExternal(nil, 7), nil, "Auctionator not loaded")
+  eq(ns.ReadExternal(api(12000, 1), "7:42"), nil, "suffix keys aren't looked up")
+  eq(ns.ReadExternal({ GetAuctionPriceByItemID = function() return 12000 end }, 7), nil, "no age API (old Auctionator)")
+  eq(ns.ReadExternal(api(nil, nil), 7), nil, "never seen")
+  eq(ns.ReadExternal(api(12000, nil), 7), nil, "seen over 21 days ago")
+  eq(ns.ReadExternal(api(12000, 9), 7), nil, "too old for us")
+  local boom = { GetAuctionPriceByItemID = function() error("db not ready") end, GetAuctionAgeByItemID = function() return 0 end }
+  eq(ns.ReadExternal(boom, 7), nil, "price call errors")
+  local boom2 = { GetAuctionPriceByItemID = function() return 5 end, GetAuctionAgeByItemID = function() error("x") end }
+  eq(ns.ReadExternal(boom2, 7), nil, "age call errors")
+end)
+
+test("outside-price labels: long and short forms", function()
+  assert(ns.ExternalText("Auctionator", 0):find("price from Auctionator, seen today", 1, true))
+  assert(ns.ExternalText("Auctionator", 1):find("seen yesterday", 1, true))
+  assert(ns.ExternalText("Auctionator", 3):find("seen 3 days ago", 1, true))
+  assert(ns.ExternalText("Auctionator", 2, true):find("Auctionator · 2d ago", 1, true))
+  eq(ns.ExternalText(nil, 0), "", "own stats: no label")
+end)
+
+test("bag items without history get the outside price, labelled", function()
+  local ext = ns.ExternalStats(10000, 2, "Auctionator")
+  local c = ctx({ external = function(id) return id == 9 and ext or nil end })
+  local rows = ns.BuildSell({ { id = 9, count = 3, vendor = 50 }, { id = 8, count = 1, vendor = 5 } }, {}, c)
+  eq(#rows, 2)
+  eq(rows[1].id, 9); eq(rows[1].external, "Auctionator"); assert(not rows[1].nodata, "priced")
+  eq(rows[2].nodata, true, "no outside price either: still 'not enough data'")
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
