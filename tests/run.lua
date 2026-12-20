@@ -158,5 +158,43 @@ test("bag items without history are listed, not hidden", function()
   eq(#rows, 1); eq(rows[1].nodata, true)
 end)
 
+local function OwnedApi(auctions)
+  return { GetNumOwnedAuctions = function() return #auctions end,
+           GetOwnedAuctionInfo = function(i) return auctions[i] end }
+end
+local function keyOf(a) return a.id end
+
+test("own auctions: buyout is per unit for commodities and other items alike", function()
+  local mine = ns.ReadOwnedAuctions(OwnedApi({
+    { id = 1, status = 0, buyoutAmount = 500, quantity = 20 },   -- commodity stack
+    { id = 2, status = 0, buyoutAmount = 70000, quantity = 5 },  -- stackable non-commodity
+    { id = 3, status = 0, buyoutAmount = 90000, quantity = 1 },  -- gear
+  }), keyOf, 0)
+  eq(#mine, 3)
+  eq(mine[1].unit, 500); eq(mine[1].qty, 20)
+  eq(mine[2].unit, 70000, "not divided by quantity"); eq(mine[2].qty, 5)
+  eq(mine[3].unit, 90000)
+end)
+
+test("own auctions: sold, bid-only, empty and unknown items are skipped", function()
+  local mine = ns.ReadOwnedAuctions(OwnedApi({
+    { id = 1, status = 1, buyoutAmount = 500, quantity = 1 },    -- sold
+    { id = 2, status = 0, buyoutAmount = nil, quantity = 1 },    -- bid only
+    { id = 3, status = 0, buyoutAmount = 500, quantity = 0 },
+    { id = nil, status = 0, buyoutAmount = 500, quantity = 1 },  -- no key
+    { id = 5, status = 7, buyoutAmount = 800, quantity = 2 },    -- active under a non-zero enum value
+  }), keyOf, 7)
+  eq(#mine, 1); eq(mine[1].key, 5); eq(mine[1].unit, 800)
+  eq(#ns.ReadOwnedAuctions(nil, keyOf, 0), 0, "no API")
+end)
+
+test("a stack of 5 listed at 10g each is undercut by a 9g item search result", function()
+  local mine = ns.ReadOwnedAuctions(OwnedApi({ { id = 2, status = 0, buyoutAmount = 100000, quantity = 5 } }), keyOf, 0)
+  local rows = ns.BuildUndercut(mine, {}, ctx({ ladder = { [2] = { { 90000, 1 } } } }))
+  eq(#rows, 1); eq(rows[1].mine, 100000); eq(rows[1].cheapest, 90000); eq(rows[1].count, 5)
+  rows = ns.BuildUndercut(mine, {}, ctx({ ladder = { [2] = { { 110000, 1 } } } }))
+  eq(#rows, 0, "a dearer listing is not an undercut")
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

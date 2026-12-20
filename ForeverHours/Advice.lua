@@ -290,6 +290,25 @@ function ns.BuildUndercut(mine, stats, ctx)
   return out
 end
 
+-- Your active auctions as { {key=, unit=, qty=}, ... }. api is C_AuctionHouse (or a fake in tests),
+-- keyOf(auction) gives the item key, activeStatus is Enum.AuctionStatus.Active (0 if unknown).
+-- buyoutAmount on an owned auction is the price per unit for every item, commodity or not, the same
+-- unit as item and commodity search results (Auctionator reads it the same way). Only the full scan
+-- (GetReplicateItemInfo) gives a price for the whole auction.
+function ns.ReadOwnedAuctions(api, keyOf, activeStatus)
+  local list = {}
+  local n = api and api.GetNumOwnedAuctions and api.GetNumOwnedAuctions() or 0
+  for i = 1, n do
+    local a = api.GetOwnedAuctionInfo(i)
+    local active = a and (a.status == 0 or a.status == activeStatus)
+    if active and a.buyoutAmount and a.buyoutAmount > 0 and a.quantity and a.quantity > 0 then
+      local key = keyOf(a)
+      if key then list[#list + 1] = { key = key, unit = a.buyoutAmount, qty = a.quantity } end
+    end
+  end
+  return list
+end
+
 -------------------------------------------------------------------- shopping list (starred items)
 function ns.BuildShop(watch, stats, ctx)
   local out, cur, limit = {}, ns.CurrentUTCHour(ctx.now), 100 - ctx.buyPct
