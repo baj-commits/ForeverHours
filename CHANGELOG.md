@@ -2,7 +2,7 @@
 
 Created by Baj. Newest version first.
 
-## Unreleased
+## 1.2.3
 - Uses Auctionator's prices (if installed) for items without enough history: Deals, My Bags and the sell-window helper. Only prices seen in the last 3 days, plain items only, not at Blackwater. Rows say "Auctionator"; deals based on them need 15 points more profit and buy one at most. `/fh auctionator` turns it off.
 - Your auctions of stackable items that aren't commodities are priced per unit, the same as search results, so undercut alerts and My Bags compare like with like.
 
