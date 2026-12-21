@@ -95,16 +95,18 @@ function K.TipPair(tooltip, left, right)
 end
 
 -- A tooltip with a title and lines, shown while the mouse is over a control. text may be a function.
-function K.Tip(frame, title, text)
+-- fill(tooltip) can add lines of its own.
+function K.Tip(frame, title, text, fill)
   frame:HookScript("OnEnter", function(self)
     local body = type(text) == "function" and text() or text
-    if type(title) ~= "string" and not body then return end
+    if type(title) ~= "string" and not body and not fill then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if type(title) == "string" then GameTooltip:SetText(T.Color("text", title)) end
     if body then
       local r, g, b = T.RGB("muted")
       GameTooltip:AddLine(body, r, g, b, true)
     end
+    if fill then fill(GameTooltip) end
     GameTooltip:Show()
   end)
   frame:HookScript("OnLeave", function() GameTooltip:Hide() end)

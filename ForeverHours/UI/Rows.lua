@@ -14,6 +14,10 @@ local function RowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if GameTooltip.SetItemByID then GameTooltip:SetItemByID(ns.ItemIDOf(r.id)) end
   ns.AddHourLines(GameTooltip, r.id, true, r.count)
+  if r.craft then
+    K.TipLine(GameTooltip, " ")
+    ns.PartLines(GameTooltip, r)
+  end
   K.TipLine(GameTooltip, DIM .. "Click: find it in the AH  ·  star: add to shopping list  ·  Shift-click: link|r")
   GameTooltip:Show()
 end
@@ -101,6 +105,23 @@ function ns.CreateRow(parent, i)
   return row
 end
 
+-- Why something is on the "Right now" screen.
+local WHY = {
+  deals = function(r) return r.vendor and "a vendor pays more than it costs"
+    or format("%s, %s", r.discount and ns.Under(r.discount) or "cheap",
+      r.daysToSell and (r.daysToSell < 1 and "should resell within a day" or format("should resell in ~%.0f days", r.daysToSell))
+      or "resale speed not known") end,
+  sell = function(r)
+    if r.undercut then return "somebody is cheaper than your auction" end
+    if r.advice == "vendor" then return "a vendor pays more than you'd keep at the auction house" end
+    if r.highH and r.gapPct >= 3 then return "this is one of its best hours" end
+    return r.days and format("in your bags, sells in %s", r.days < 1 and "a day" or format("~%.0f days", r.days)) or "in your bags, sales speed not known"
+  end,
+  shop = function(r) return format("on your list, %d%% under its normal price", 100 - r.nowPct) end,
+  craft = function(r) return format("costs %s%s%s to make", r.estimate and "~" or "", Money(r.cost), DIM) end,
+  farm = function(r) return format("~%s sell every day", r.turn) end,
+}
+
 function ns.FillRow(row, r, now, stats, active)
   row.data = r
   if not r then row:Hide() return end
@@ -123,6 +144,7 @@ function ns.FillRow(row, r, now, stats, active)
   row.stripNote:SetText(extra)
   if ns.ahOpen then row.find:Enable() else row.find:Disable() end
 
+  active = r.tab or active   -- the "Right now" screen shows rows of the other lists
   if active == "deals" then
     row.value:SetText(GOOD .. "+|r" .. Money(r.profit) .. DIM .. " profit|r")
     local qty = r.exact and r.qty or 1
@@ -185,6 +207,17 @@ function ns.FillRow(row, r, now, stats, active)
         row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and (" · " .. Days(r.days)) or "") .. "|r")
       end
     end
+  elseif active == "craft" then
+    local about = r.estimate and "~" or ""
+    if r.profit then
+      row.value:SetText(GOOD .. "+|r" .. about .. Money(r.profit) .. DIM .. " a craft|r")
+      row.valueSub:SetText(format("costs %s%s · %s %s", about, Money(r.cost), r.vendor and "a vendor pays" or "sell at", Money(r.vendor and r.net or r.post)))
+      row.stripNote:SetText(DIM .. (r.vendor and "sell it to a vendor" or r.perDay and format("~%s a day", Money(r.perDay)) or "sales speed not known") .. "|r")
+    else
+      row.value:SetText(DIM .. "can't tell yet|r")
+      row.valueSub:SetText(WARN .. ns.MissingText(r.missing) .. "|r")
+      row.stripNote:SetText("")
+    end
   elseif active == "farm" then
     row.value:SetText("~" .. Money(r.perDay) .. DIM .. " a day|r")
     local sell = r.highH and r.gapPct >= 3 and format(" · sell at %s", HourText(r.highH, now)) or ""
@@ -195,4 +228,5 @@ function ns.FillRow(row, r, now, stats, active)
     row.valueSub:SetText(format("Buy at %s for %s · sell at %s for %s", HourText(r.lowH, now), Money(r.lowPrice),
       HourText(r.highH, now), Money(r.highPrice)))
   end
+  if r.verb then row.line2:SetText(T.Color("accent", r.verb) .. DIM .. "  " .. WHY[r.tab](r) .. "|r") end
 end

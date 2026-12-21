@@ -888,6 +888,54 @@ local function BuildAHFrame(W)
   return ah
 end
 
+-------------------------------------------------------------------- professions and merchants
+local function BuildCrafting(W)
+  local G, api = W.G, W.api
+  W.recipes, W.merchant = {}, {}
+  local C = {}
+  -- { id =, name =, makes = itemID, min =, max =, reagents = { {itemID, qty}, ... }, unlearned = true }
+  function W:AddRecipe(r) W.recipes[#W.recipes + 1] = r return r end
+  local function Find(id) for _, r in ipairs(W.recipes) do if r.id == id then return r end end end
+  function C.GetRecipeInfo(id)
+    local r = Find(id)
+    return r and { recipeID = id, name = r.name, learned = not r.unlearned, isDummyRecipe = false, isGatheringRecipe = false, isSalvageRecipe = false, isRecraft = false }
+  end
+  function C.GetRecipeSchematic(id, isRecraft)
+    assert(type(isRecraft) == "boolean", "GetRecipeSchematic needs isRecraft")
+    local r, slots = assert(Find(id), "no such recipe"), {}
+    for i, p in ipairs(r.reagents) do
+      slots[i] = { reagents = { { itemID = p[1] } }, reagentType = 1, dataSlotType = 1, quantityRequired = p[2], required = true, slotIndex = i, dataSlotIndex = i, variableQuantities = {} }
+    end
+    return { recipeID = id, name = r.name, quantityMin = r.min or 1, quantityMax = r.max or r.min or 1, outputItemID = r.makes, reagentSlotSchematics = slots, isRecraft = isRecraft }
+  end
+  function C.IsNPCCrafting() return false end
+  for name in pairs(C) do assert(api.spaces.C_TradeSkillUI[name], "mock has a function Forever lacks: " .. name) end
+  function C.GetFilteredRecipeIDs() local out = {} for i, r in ipairs(W.recipes) do out[i] = r.id end return out end   -- used by Blizzard's window, not in its docs
+  G.C_TradeSkillUI = C
+  function W:OpenProfession()
+    if not G.ProfessionsFrame then
+      local f = W:NewWidget("Frame", "ProfessionsFrame", W.UIParent)
+      f:SetSize(673, 594) f:SetPoint("TOPLEFT", W.UIParent, "TOPLEFT", 830, -116)
+      f.CraftingPage = W:NewWidget("Frame", nil, f) f.CraftingPage:SetAllPoints(f)
+      local form = W:NewWidget("Frame", nil, f.CraftingPage)
+      f.CraftingPage.SchematicForm = form
+      function form:Init(info) self.currentRecipeInfo = info end
+      function form:GetRecipeInfo() return self.currentRecipeInfo end
+    end
+    G.ProfessionsFrame:Show()
+    W:Fire("TRADE_SKILL_SHOW") W:Fire("TRADE_SKILL_LIST_UPDATE")
+  end
+  function W:PickRecipe(id) G.ProfessionsFrame.CraftingPage.SchematicForm:Init(C.GetRecipeInfo(id)) end
+
+  -- a vendor's goods: { {itemID, price, stack, available}, ... }
+  G.GetMerchantNumItems = function() return #W.merchant end
+  G.GetMerchantItemID = function(i) return W.merchant[i][1] end
+  G.C_MerchantFrame = { GetItemInfo = function(i)
+    local m = W.merchant[i]
+    return { name = "x", price = m[2], stackCount = m[3] or 1, numAvailable = m[4] or -1, isPurchasable = true, isUsable = true, hasExtendedCost = m[5] or false }
+  end }
+end
+
 -------------------------------------------------------------------- the world
 function Mock.new(opts)
   opts = opts or {}
@@ -1133,6 +1181,7 @@ function Mock.new(opts)
   G.PanelTemplates_TabResize = function() end
   G.ChatEdit_InsertLink = function(l) W.chatLink = l return true end
   BuildAuctionHouse(W)
+  BuildCrafting(W)
 
   function W:TocFiles(dir)
     local files = {}

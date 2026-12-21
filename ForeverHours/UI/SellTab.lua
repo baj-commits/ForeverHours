@@ -5,7 +5,7 @@ local K, T = ns.UI, ns.Theme
 local Money = ns.Money
 local max, min = math.max, math.min
 
-local page = { depends = { bags = true, sell = true, prices = true, settings = true, house = true, mine = true } }
+local page = { depends = { bags = true, warm = true, sell = true, prices = true, settings = true, house = true, mine = true } }
 local f = {}
 local showHidden, edited, listings = false, false, {}
 local guard = K.Guard()
@@ -18,18 +18,14 @@ local rows = {}
 local function Rows(ctx)
   local hiddenCount
   rows, hiddenCount = ns.SellItems(f.filter:GetText(), showHidden)
-  local st, cold = ns.Store(), {}
+  local ids = {}
+  for i, b in ipairs(rows) do ids[i] = b.id end
+  local st, ready = ns.Store(), ns.Warm(ids)   -- not ready: filled in a moment later
   for _, b in ipairs(rows) do
-    if st:HasStats(b.id, ctx.now) then
+    if ready or st:HasStats(b.id, ctx.now) then
       b.price = ns.SuggestPrice(b.id, ctx)
       b.total = b.price and b.price * b.count or nil
-    else cold[#cold + 1] = b.id end
-  end
-  if #cold > 0 and not ns.JobRunning("bagprices") then   -- work these out in small steps, then fill them in
-    ns.Job("bagprices", function(pause)
-      for _, id in ipairs(cold) do pause() st:Stats(id, ctx.now) end
-      ns.Changed("bags")
-    end)
+    end
   end
   f.hiddenBox.label:SetText(hiddenCount > 0 and ("Show hidden (%d)"):format(hiddenCount) or "Show hidden")
   return rows
@@ -274,7 +270,7 @@ end
 
 function page:refresh(what)
   local ctx = ns.Context()
-  if what.bags or what.open or what.settings or what.house then f.bags:SetRows(Rows(ctx), true) end
+  if what.bags or what.warm or what.open or what.settings or what.house then f.bags:SetRows(Rows(ctx), true) end
   -- the item may have been sold or moved out of the bags
   local item = ns.sell.item
   if item and (what.bags or what.open) then

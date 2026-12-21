@@ -123,6 +123,13 @@ function On.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
   ns.OnPostDropped()
   ns.OnCancelDropped()
 end
+function On.TRADE_SKILL_SHOW()
+  C_Timer.After(0, ns.AttachCrafting)   -- Blizzard's window is made by this same event
+  ns.LearnRecipes()
+end
+function On.TRADE_SKILL_LIST_UPDATE() ns.LearnRecipes() end
+function On.MERCHANT_SHOW() ns.LearnVendor() end
+function On.MERCHANT_UPDATE() ns.LearnVendor() end
 function On.AUCTION_HOUSE_POST_ERROR() ns.OnPostFailed() end
 function On.AUCTION_HOUSE_SHOW_ERROR()
   -- the game doesn't say which request it refuses: each of these only reacts if it was waiting for one

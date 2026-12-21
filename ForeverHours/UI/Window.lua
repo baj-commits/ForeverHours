@@ -11,14 +11,19 @@ local frame, tabs, list, offset, rows = nil, nil, {}, 0, {}
 local active
 
 local TABS = {
-  { "deals", "Deals" }, { "shop", "Shopping list" }, { "sell", "My Bags" }, { "farm", "Farming" }, { "flip", "Flip" }, { "help", "Help" },
+  { "now", "Right now" }, { "deals", "Deals" }, { "shop", "Shopping list" }, { "sell", "My Bags" }, { "craft", "Crafting" }, { "farm", "Farming" },
+  { "flip", "Flip" }, { "help", "Help" },
 }
 
 -- What each tab's list is made from (see ns.Changed). Nothing else makes it rebuild or redraw.
 local DEPENDS = {
+  now = { deals = true, bags = true, warm = true, mine = true, prices = true, watch = true, craft = true, recipes = true, farm = true,
+    scan = true, settings = true,
+    house = true },
+  craft = { craft = true, prices = true, recipes = true, watch = true, settings = true, house = true },
   deals = { deals = true, watch = true, settings = true, house = true },
   shop = { watch = true, prices = true, settings = true, house = true },
-  sell = { bags = true, mine = true, prices = true, watch = true, settings = true, house = true },
+  sell = { bags = true, warm = true, mine = true, prices = true, watch = true, settings = true, house = true },
   farm = { farm = true, scan = true, watch = true, settings = true, house = true },
   flip = { flip = true, scan = true, watch = true, settings = true, house = true },
   help = { scan = true, prices = true, settings = true, house = true },
@@ -51,6 +56,8 @@ local statusLogo
 local notesText, headerSub, statusText, emptyText, scanBtn, snipeBtn, scrollBar, view
 
 local INTRO = {
+  now = "The best things you could do at this moment, and why.",
+  craft = "What pays best of the recipes you know, after the auction fee. Open each profession once to add its recipes.",
   deals = "Cheap listings to buy now and resell for %d%%+ profit after the %d%% AH fee. Click one to find it.",
   shop = "Your starred items: when they're cheap. Star any item in a list to add it.",
   sell = "What your bags are worth and what to post them at. Total %s.",
@@ -121,14 +128,32 @@ local function PaintRows(now)
 end
 
 -- items, total value (My Bags only), still being worked out
+local function Bags(ctx)
+  local bag, ids = ns.BagItems(), {}
+  for i, b in ipairs(bag) do ids[i] = b.id end
+  local ready = ns.Warm(ids)
+  local undercut = ns.BuildUndercut(ns.mine, ns.GetStats(), ctx)
+  if not ready then return undercut, {}, nil, true end
+  return undercut, ns.BuildSell(bag, ns.GetStats(), ctx)
+end
+
 local function BuildList(ctx)
+  if active == "now" then
+    local undercut, bags, _, busy = Bags(ctx)
+    local farm, busyFarm = ns.BackgroundList("farm")
+    local craft, busyCraft = ns.CraftList()
+    return ns.BuildNow({ deals = ns.DealList(), undercut = undercut, sell = bags, craft = craft, farm = farm,
+      shop = ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx) }, ctx), nil, busy or busyFarm or busyCraft
+  elseif active == "craft" then
+    local items, busy = ns.CraftList()
+    return items, nil, busy
+  end
   if active == "deals" then return ns.DealList()
   elseif active == "shop" then return ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx)
   elseif active == "sell" then
-    local items = ns.BuildUndercut(ns.mine, ns.GetStats(), ctx)
-    local bags, total = ns.BuildSell(ns.BagItems(), ns.GetStats(), ctx)
+    local items, bags, total, busy = Bags(ctx)
     for _, r in ipairs(bags) do items[#items + 1] = r end
-    return items, total
+    return items, total, busy
   elseif active == "farm" or active == "flip" then
     local items, busy = ns.BackgroundList(active)
     return items, nil, busy
@@ -144,7 +169,7 @@ function ns.Refresh()
   local ctx = ns.Context(sum)
   local notes, level = ns.HistoryNotes(sum)
   local now = ctx.now
-  if not active then active = (select(2, ns.GettingStarted(sum, now)) < 2) and "help" or "deals" end
+  active = active or "now"
   if active == "flip" and not ns.Setting("advanced") then active = "deals" end
 
   local items, total, busy = BuildList(ctx)
@@ -152,7 +177,7 @@ function ns.Refresh()
 
   local intro = INTRO[active]
   if active == "deals" then intro = format(intro, ctx.dealPct, ctx.cutPct)
-  elseif active == "sell" then intro = format(intro, Money(total or 0))
+  elseif active == "sell" then intro = format(intro, total and Money(total) or "...")
   elseif active == "flip" then intro = format(intro, ctx.cutPct) end
   local lines = {}
   if intro ~= "" then lines[1] = intro end
@@ -177,6 +202,10 @@ function ns.Refresh()
       why = ns.ahOpen and "No deals found yet. Press Scan, or turn on Sniper to keep looking."
         or "Open the auction house, then press Scan or Sniper."
     elseif active == "sell" then why = "Nothing in your bags that the AH buys yet (or no prices learned for it)."
+    elseif active == "now" then
+      why = "Nothing stands out right now. Scan again later, or open your professions and fill your bags."
+    elseif active == "craft" then
+      why = next(ns.MyRecipes()) and "Nothing you can make is worth it at today's prices." or "Open a profession to add the recipes you know."
     elseif active == "farm" and not ctx.hasTurnover then
       why = (ns.GettingStarted(sum, now))
     elseif active == "flip" and level == "nohours" then why = (ns.GettingStarted(sum, now))
@@ -187,7 +216,7 @@ function ns.Refresh()
   else
     emptyText:Hide()
   end
-  frame.count:SetText(not help and #list > 0 and format("%d items", #list) or "")
+  frame.count:SetText(not help and active ~= "now" and #list > 0 and format("%d items", #list) or "")
 end
 
 local pending
@@ -199,7 +228,7 @@ end
 
 -- Something changed: refresh only if the open tab is made from it.
 ns.On("changed", function(...)
-  local depends = DEPENDS[active or "help"]
+  local depends = DEPENDS[active or "now"]
   for i = 1, select("#", ...) do
     if depends[select(i, ...)] then return ns.RefreshSoon() end
   end

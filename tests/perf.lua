@@ -54,6 +54,12 @@ W.bags[0] = {}
 for i = 1, 16 do W.bags[0][i] = { id = i * 3, count = 5 } end
 Dataset(W)
 for id = 1, ITEMS do W.items[id].name = "Item " .. id end
+-- a character with a lot of recipes: 400, of 2 to 5 reagents each, some made from other recipes' results
+for i = 1, 400 do
+  local r = { id = 90000 + i, name = "Recipe " .. i, makes = i * 7 + 3000, reagents = {} }
+  for k = 1, i % 4 + 2 do r.reagents[k] = { i % 5 == 0 and k == 1 and (i % 390 + 1) * 7 + 3000 or i * 3 + k * 30, k } end
+  W:AddRecipe(r)
+end
 local db = Saved()
 W:LoadAddon(dir)
 W.profiling = true
@@ -107,9 +113,9 @@ Direct("open the AH (one call)", (function() local done return function() if not
 Report("AH open, first 5 s", function() W:Advance(5) end)
 Report("full scan", function() W:Hardware(W.ns.StartScan) W:Advance(30) end)
 W:Check()
-for _, tab in ipairs({ "deals", "sell", "farm", "shop" }) do
-  W.ns.Show(tab)
-  W:Advance(1)
+if W.ns.LearnRecipes then Report("opening a profession, 400 recipes", function() W:OpenProfession() W:Advance(5) end) end
+for _, tab in ipairs({ "now", "craft", "deals", "sell", "farm", "shop" }) do
+  Report("switch to the " .. tab .. " tab", function() W.ns.Show(tab) W:Advance(1) end)
   Report("AH open 20 s, " .. tab .. " tab", function() W:Advance(20) end)
 end
 Report("AH open 20 s, bags changing", function() W.ns.Show("deals") for _ = 1, 20 do W:Fire("BAG_UPDATE_DELAYED") W:Advance(1) end end)

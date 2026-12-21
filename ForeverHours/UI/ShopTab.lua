@@ -253,7 +253,7 @@ local function Pick(row)
     ns.ResetBuy()
     ns.buy.note = nil
     ns.DropRequests("look")
-    f.qty:Set("1")
+    f.qty:Set(tostring(row.entry and row.entry.need or 1))
     ns.RequestListings("look", row.itemKey)
   end
   page:refresh({})

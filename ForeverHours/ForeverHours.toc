@@ -16,6 +16,7 @@ History.lua
 Advice.lua
 Lists.lua
 Checks.lua
+Craft.lua
 Core.lua
 Items.lua
 Market.lua
@@ -25,6 +26,7 @@ Requests.lua
 Shop.lua
 Sell.lua
 Cancel.lua
+Recipes.lua
 UI\Format.lua
 UI\Controls.lua
 UI\Rows.lua
@@ -38,5 +40,6 @@ UI\ShopTab.lua
 UI\SellTab.lua
 UI\CancelTab.lua
 UI\HomeTab.lua
+UI\CraftPanel.lua
 UI\Slash.lua
 Events.lua
