@@ -12,7 +12,21 @@ Open the auction house and press **Scan** (Blizzard allows one full scan every 1
 
 ForeverHours works out which auction house you're using from the character you're on: region, ruleset (Normal, PvP, RP, RP-PvP, Hardcore) and faction. It says which one it picked the first time you open the AH; if it's ever wrong, `/fh house pvp` (or normal, rp, rppvp, hardcore, auto) corrects it for that character. When you open the neutral **Blackwater** AH (Booty Bay, Gadgetzan, Everlook), it recognises it from the auctioneer and switches back to your faction's prices when you leave. Each one is its own market with its own prices.
 
-## Tabs
+## On the auction house
+ForeverHours adds four tabs to the auction house window. Blizzard's own tabs keep working, and you can hide ours on the last one.
+
+| Tab | What you do there |
+|---|---|
+| **Shopping** | Search by name with filters, or search a whole shopping list with one click. Each result says how its price compares with normal and whether to buy now or wait. Click one for price history, best hours and listings, and to buy. |
+| **Selling** | Pick an item from your bags. See a suggested price with the reason, the listings to beat, the fee, the deposit, what you'll keep and how long it should take to sell. |
+| **Cancelling** | Check your auctions for undercuts, then cancel them one click at a time. It says when leaving one up is the better choice. |
+| **ForeverHours** | Full scan, what has been learned, and all settings. |
+
+- Your stars are the first shopping list. The **...** button makes, renames, moves, deletes, imports and exports lists.
+- Right-click a column title to show or hide columns, click it to sort.
+- Posting too cheaply, or buying far above normal, takes a second click.
+
+## Our own window (`/fh`)
 | Tab | What it shows |
 |---|---|
 | **Deals** | Cheap listings you can buy now and resell for a profit after the AH fee, or sell to a vendor for more than they cost. Click a row to find it in the AH. You always do the buying. |
@@ -49,6 +63,23 @@ The bar under an item shows the next 24 hours: **blue = cheap, orange = pricey**
 - If Auctionator is installed, its latest prices fill in for items ForeverHours hasn't seen enough yet (seen in the last 3 days, not at Blackwater). Those rows say "Auctionator"; deals based on them need a bigger margin and buy one at most. `/fh auctionator` turns this off.
 
 ## Changelog
+**2.0.0-beta**
+A full auction house addon: shop, sell and cancel without leaving ForeverHours. Your prices, stars and settings carry over.
+- **Shopping:** search by name (or an exact name), with filters for category, quality, required level, item level and price. Results show the price, how it compares with normal, and whether to buy now or wait for a cheaper hour. Click one for its last 14 days, best hours and listings, and buy it there.
+- **Shopping lists:** make as many as you like, reorder them, and search a whole list with one click. Copy lists to and from friends as text, and results into a spreadsheet as CSV. Your stars are the first list.
+- **Selling:** pick an item from your bags and see the suggested price and why, current listings, the fee, the deposit, what you'll keep and how long it should take to sell. Undercut by one copper, a percentage or an amount, or match the lowest. Afterwards the next item is picked for you, if you like. Right-click items to hide them.
+- **Cancelling:** checks your auctions one by one and shows which are undercut and by how much. **Cancel next** cancels one per click. It says when an auction is better left up, for example because the few cheaper ones should sell soon.
+- **ForeverHours:** the full scan with its progress, what has been learned so far, and every setting in one place. It can scan by itself when you open the auction house; that's off unless you switch it on.
+- Right-click a column title to choose columns, click it to sort. Both are remembered. Tabs you don't want can be hidden.
+- One dark theme everywhere, with crisp thin borders at any UI scale.
+- A second click is needed to post below vendor price or far below normal, to post what looks like a missing or extra digit, and to buy far above normal. You can always go ahead.
+- Every purchase, post and cancel is one click of yours. Nothing happens by itself.
+- Item tooltips show the latest auction price and how old it is, and what a vendor pays. Hold Shift for the whole stack.
+- Tooltips no longer call a price "normal" after seeing it only once or twice.
+- The price helper in Blizzard's own sell window moved into the free space under the Post button.
+- `/fh tabs` shows or hides all four tabs.
+- Disenchant values aren't included, because there's no reliable data for Forever yet.
+
 **1.3.0**
 Better numbers, no more stutter, and a centred minimap icon. Your prices, stars and settings carry over.
 - Gear with a random suffix ("of the Eagle") is now really priced per suffix. On Forever, full scans were putting every suffix of an item into one price. Old mixed prices are kept in your saved data but no longer used, so this gear starts learning again from your next scan.

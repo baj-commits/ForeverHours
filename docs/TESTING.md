@@ -2,6 +2,45 @@
 
 The offline tests check the maths, the rules (one click, one action) and a simulated auction house. They can't show how the game really looks or behaves, so please try these. Turn on error popups first: `/console scriptErrors 1`.
 
+## 2.0.0-beta
+
+Everything under 1.3.0 below still applies. The new parts:
+
+### The window
+- [ ] Open the auction house. Four new tabs (Shopping, Selling, Cancelling, ForeverHours) sit beside Blizzard's, or in a row underneath. They don't cover anything, including the gold display.
+- [ ] Click through ours and Blizzard's in any order. Each shows the right page, and the page behind never shows through.
+- [ ] Please take a screenshot of each of our tabs at UI scale 0.64, 1.0 and 1.15. Look for text that's cut off or overlaps, and for uneven borders.
+- [ ] Drop-down menus and dialogs open above everything. Escape closes a dialog or a text box first.
+
+### Shopping
+- [ ] Star a few items, then press **Search this list**. All of them appear with a price.
+- [ ] Search for part of a name, an exact name, and with each filter. Try a search with thousands of results ("e").
+- [ ] Click a stackable item, type a quantity, press **Buy**. The button changes to **Confirm** with the total. Press it. You get exactly that many for that price.
+- [ ] Click a piece of gear, choose a listing, press **Buy**, then **Confirm**. You get that item for that price.
+- [ ] Press **Buy**, then wait a minute: the price expires and nothing is bought.
+- [ ] Right-click the column titles, hide one, sort by another, `/reload`. Both are remembered.
+- [ ] Export a list, make a new character's list from that text.
+
+### Selling
+- [ ] Pick a stack. The deposit equals the one in Blizzard's window for the same quantity and duration.
+- [ ] Press **Post** once. One auction appears at that price, quantity and duration.
+- [ ] Post a piece of gear, and gear with a suffix ("of the Eagle"). The listings shown are for that suffix.
+- [ ] If the game wants a confirmation, the button says **Confirm** and one more click posts it. Blizzard's own question may flash up for a moment.
+- [ ] Type a price below what a vendor pays. The first click only warns.
+- [ ] With our Selling tab open, right-click an item in your bags. It's picked there.
+- [ ] No "action blocked" message at any time.
+
+### Cancelling
+- [ ] Press **Check for undercuts**. It works through your auctions one by one.
+- [ ] Press **Cancel next**. Exactly one auction is cancelled per click.
+- [ ] An auction with a bid on it shows its cost and needs a second click.
+
+### ForeverHours tab, tooltips and Auctionator
+- [ ] Change each setting, `/reload`, and check it stuck.
+- [ ] Switch on the automatic scan and reopen the auction house. It scans once, and not again within 15 minutes.
+- [ ] Hold Shift over a stack in your bags. The tooltip adds the total for the stack (move the mouse off and on again if it doesn't).
+- [ ] With Auctionator enabled: our tabs are in their own row, both addons' tabs work, no errors.
+
 ## 1.3.0
 
 **Before updating:** copy `World of Warcraft\_forever_\WTF\Account\<you>\SavedVariables\ForeverHours.lua` somewhere safe.

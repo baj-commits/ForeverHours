@@ -1,6 +1,6 @@
 # ForeverHours — created by Baj
 
-**Current version: 1.3.0** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md) · [CurseForge](https://www.curseforge.com/wow/addons/foreverhours)
+**Current version: 2.0.0-beta** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md) · [CurseForge](https://www.curseforge.com/wow/addons/foreverhours)
 
 Make gold on the **World of Warcraft: Forever** auction house. ForeverHours learns your auction house's prices while you play and tells you what to buy, what to sell, and when. Everything runs inside the game, with no apps or websites.
 
@@ -21,7 +21,21 @@ Make gold on the **World of Warcraft: Forever** auction house. ForeverHours lear
 - Detects the neutral **Blackwater** AH (Booty Bay, Gadgetzan, Everlook) from the auctioneer you talk to, and switches back to your faction's prices when you leave.
 - Each auction house is its own market with its own prices.
 
-## Tabs
+## On the auction house
+ForeverHours adds four tabs to the auction house window. Blizzard's own tabs keep working, and you can hide ours on the last one.
+
+| Tab | What you do there |
+|---|---|
+| **Shopping** | Search by name with filters, or search a whole shopping list with one click. Each result says how its price compares with normal and whether to buy now or wait. Click one for price history, best hours and listings, and to buy. |
+| **Selling** | Pick an item from your bags. See a suggested price with the reason, the listings to beat, the fee, the deposit, what you'll keep and how long it should take to sell. |
+| **Cancelling** | Check your auctions for undercuts, then cancel them one click at a time. It says when leaving one up is the better choice. |
+| **ForeverHours** | Full scan, what has been learned, and all settings. |
+
+- Your stars are the first shopping list. The **...** button makes, renames, moves, deletes, imports and exports lists.
+- Right-click a column title to show or hide columns, click it to sort.
+- Posting too cheaply, or buying far above normal, takes a second click.
+
+## Our own window (`/fh`)
 | Tab | What it shows |
 |---|---|
 | **Deals** | Cheap listings you can buy now and resell for a profit after the AH fee, or sell to a vendor for more than they cost. Shows how many to buy, the profit, the resale price and how fast it should sell. Click a row to find it in the AH. You always do the buying. |
@@ -45,7 +59,7 @@ Make gold on the **World of Warcraft: Forever** auction house. ForeverHours lear
 - `/fh advanced` adds a **Flip** tab (buy at the cheap hour, resell at the pricey hour) and the settings. `/fh help all` lists every command.
 
 ## How it counts profit
-- It assumes you post one copper under the cheapest listing (one silver where copper isn't allowed), the same price it suggests, and never values items above recent prices, so falling markets don't look like bargains.
+- It assumes you post one copper under the cheapest listing (one silver where copper isn't allowed), or whatever undercut you choose, the same price it suggests, and never values items above recent prices, so falling markets don't look like bargains.
 - It takes off the AH fee (5%, Blackwater 15%) and the deposits you'd lose reposting until an item sells.
 - It only counts as many units as the market buys in about two days, including cheap units you'd leave behind. Items that would take more than about 5 days to sell are left out.
 - My Bags counts only what the market takes in about 5 days at the auction price, and the rest at vendor price. "~" means the sales speed isn't known yet.

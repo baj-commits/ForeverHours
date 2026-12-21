@@ -2,6 +2,31 @@
 
 Created by Baj. Newest version first.
 
+## 2.0.0-beta
+A full auction house addon: shop, sell and cancel without leaving ForeverHours. Your prices, stars and settings carry over.
+
+**New: four tabs on the auction house window**
+- **Shopping:** search by name (or an exact name), with filters for category, quality, required level, item level and price. Results show the price, how it compares with normal, and whether to buy now or wait for a cheaper hour. Click one for its last 14 days, best hours and listings, and buy it there.
+- **Shopping lists:** make as many as you like, reorder them, and search a whole list with one click. Copy lists to and from friends as text, and results into a spreadsheet as CSV. Your stars are the first list.
+- **Selling:** pick an item from your bags and see the suggested price and why, current listings, the fee, the deposit, what you'll keep and how long it should take to sell. Undercut by one copper, a percentage or an amount, or match the lowest. Afterwards the next item is picked for you, if you like. Right-click items to hide them.
+- **Cancelling:** checks your auctions one by one and shows which are undercut and by how much. **Cancel next** cancels one per click. It says when an auction is better left up, for example because the few cheaper ones should sell soon.
+- **ForeverHours:** the full scan with its progress, what has been learned so far, and every setting in one place. It can scan by itself when you open the auction house; that's off unless you switch it on.
+- Right-click a column title to choose columns, click it to sort. Both are remembered. Tabs you don't want can be hidden.
+
+**New look**
+- One dark theme everywhere, with crisp thin borders at any UI scale.
+
+**Safer**
+- A second click is needed to post below vendor price or far below normal, to post what looks like a missing or extra digit, and to buy far above normal. You can always go ahead.
+- Every purchase, post and cancel is one click of yours. Nothing happens by itself.
+
+**Also**
+- Item tooltips show the latest auction price and how old it is, and what a vendor pays. Hold Shift for the whole stack.
+- Tooltips no longer call a price "normal" after seeing it only once or twice.
+- The price helper in Blizzard's own sell window moved into the free space under the Post button.
+- `/fh tabs` shows or hides all four tabs.
+- Disenchant values aren't included, because there's no reliable data for Forever yet.
+
 ## 1.3.0
 Better numbers, no more stutter, and a centred minimap icon. Your prices, stars and settings carry over.
 
