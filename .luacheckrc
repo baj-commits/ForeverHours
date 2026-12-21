@@ -14,7 +14,7 @@ files["ForeverHours"] = {
     "Auctionator", "AuctionHouseFrame", "AuctionHouseFrameDisplayMode", "C_AddOns", "C_AuctionHouse", "C_Container",
     "C_GameRules", "C_Item", "C_Map", "C_Timer", "ChatEdit_InsertLink", "ChatFrameUtil", "CreateFrame", "Enum",
     "GameTooltip", "GetCVar", "GetCurrentRegion", "GetCursorPosition", "GetMinimapShape", "GetPhysicalScreenSize", "GetMinimapZoneText", "GetRealmName",
-    "GetServerTime", "GetSubZoneText", "GetTime", "GetTimePreciseSec", "GetZoneText", "ITEM_QUALITY_COLORS", "IsAltKeyDown", "IsModifiedClick",
+    "GetServerTime", "GetSubZoneText", "GetTime", "GetTimePreciseSec", "GetZoneText", "ITEM_QUALITY_COLORS", "IsAltKeyDown", "IsShiftKeyDown", "IsModifiedClick",
     "ItemLocation", "GetMoney", "StaticPopup_Hide", "PanelTemplates_DeselectTab", "PanelTemplates_SelectTab", "AuctionHouseFrameTab", "Minimap", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "PlaySound", "SOUNDKIT", "STANDARD_TEXT_FONT", "TooltipDataProcessor",
     "UIParent", "UISpecialFrames", "UnitExists", "UnitFactionGroup", "UnitFullName", "UnitName", "date", "debugprofilestop",
     "hooksecurefunc", "time", "tinsert", "geterrorhandler",

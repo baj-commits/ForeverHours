@@ -13,7 +13,7 @@ local function RowTooltip(row)
   if not r then return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if GameTooltip.SetItemByID then GameTooltip:SetItemByID(ns.ItemIDOf(r.id)) end
-  ns.AddHourLines(GameTooltip, r.id, true)
+  ns.AddHourLines(GameTooltip, r.id, true, r.count)
   K.TipLine(GameTooltip, DIM .. "Click: find it in the AH  ·  star: add to shopping list  ·  Shift-click: link|r")
   GameTooltip:Show()
 end

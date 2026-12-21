@@ -64,6 +64,7 @@ end
 function ns.Ago(ts, now)
   local m = floor((now - ts) / 60)
   if m < 60 then return m .. " min ago" end
+  if m >= 48 * 60 then return floor(m / 1440) .. " days ago" end
   return floor(m / 60) .. " h ago"
 end
 

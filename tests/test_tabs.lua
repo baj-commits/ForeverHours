@@ -443,6 +443,29 @@ return function(T)
     W:Check()
   end)
 
+  test("tooltips: price with its age, vendor price, and the stack's total while Shift is held", function()
+    local W = Go({ bags = Bags() })
+    T.Scan(W) W:Advance(600, 0.5)
+    local G = W.G
+    G.C_Item.GetItemLocation = function(guid) return guid == "mine" and G.ItemLocation:CreateFromBagAndSlot(0, 1) or nil end
+    local function Tip(data)
+      G.GameTooltip.__lines = {}
+      W.tooltipPost(G.GameTooltip, data)
+      return Strip(table.concat(G.GameTooltip.__lines, "\n"))
+    end
+    local text = Tip({ id = 100, guid = "mine" })
+    assert(text:find("Auction price (10 min ago)", 1, true), text) assert(text:find("10s 10c", 1, true), text)
+    assert(text:find("Vendor pays", 1, true) and text:find("Cheapest", 1, true) or text:find("Same price", 1, true), text)
+    assert(not text:find("all 40", 1, true))
+    G.IsShiftKeyDown = function() return true end
+    text = Tip({ id = 100, guid = "mine" })
+    assert(text:find("Auction, all 40", 1, true) and text:find("4g 4s", 1, true) and text:find("Vendor, all 40", 1, true), text)
+    assert(not Tip({ id = 100 }):find("all", 1, true) or not Tip({ id = 100 }):find("all 40", 1, true), "a stack we can't see has no total")
+    text = Tip({ id = 101 }) assert(text:find("not known yet", 1, true), text)
+    eq(Tip({ id = 999 }), "", "nothing to say about an unknown item")
+    W:Check()
+  end)
+
   -------------------------------------------------------------------- one click, one action, on every tab
   test("our tabs: no button posts, buys or cancels more than one thing per click", function()
     local tried = 0
