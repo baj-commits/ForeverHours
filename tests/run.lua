@@ -1,9 +1,9 @@
--- ForeverHours offline tests for History.lua and Advice.lua (no WoW needed).
+-- ForeverHours offline tests (no WoW needed).
 -- Run from the repository root:   lua5.1 tests/run.lua ForeverHours/
 -- (Not listed in the .toc; the game never loads this file.)
 local dir = arg[1] or "ForeverHours/"
 local ns = {}
-for _, f in ipairs({ "History.lua", "Advice.lua" }) do assert(loadfile(dir .. f))("ForeverHours", ns) end
+for _, f in ipairs({ "Jobs.lua", "Price.lua", "History.lua", "Advice.lua" }) do assert(loadfile(dir .. f))("ForeverHours", ns) end
 
 local passed, failed = 0, 0
 local function test(name, fn)
@@ -115,7 +115,7 @@ test("deal resale uses units left at the price you stopped at", function()
   -- 3 cheap units, then normal listings: buy all 3, resell just under the next listing
   local ladder = { { 5000, 3 }, { 9800, 5 } }
   local d = ns.DealFor(1, { { 5000, 3 }, { 9800, 5 } }, s, ctx(), 0, "test", T0, ladder)
-  assert(d, "deal found"); eq(d.qty, 3); eq(d.post, math.floor(9800 * 0.99))
+  assert(d, "deal found"); eq(d.qty, 3); eq(d.post, 9799, "one copper under, as My Bags suggests")
   -- 8 cheap units but you can only sell 5: the 3 you leave at 50s set the resale price -> no deal
   local ladder2 = { { 5000, 8 }, { 9800, 5 } }
   eq(ns.DealFor(1, { { 5000, 8 }, { 9800, 5 } }, s, ctx(), 0, "test", T0, ladder2), nil, "leftover units kill the deal")

@@ -1,0 +1,91 @@
+-- ForeverHours: game events, and what each one sets off. Created by Baj.
+local ADDON, ns = ...
+
+local Now, Print = ns.Now, ns.Print
+local On = {}
+
+function On.ADDON_LOADED(name)
+  if name ~= ADDON then return end
+  if ADDON ~= "ForeverHours" then
+    print("|cff4fc3f7ForeverHours|r: this addon is installed in a folder called \"" .. ADDON .. "\". "
+      .. "Rename it to \"ForeverHours\" (directly inside Interface\\AddOns) so your saved settings and icons stay put.")
+  end
+  ForeverHoursDB = ns.OpenDB(ForeverHoursDB)
+end
+
+function On.PLAYER_LOGIN()
+  ForeverHoursDB.alts[UnitName("player")] = true
+  ns.Detect()
+  local sum = ns.Store():Summary(Now())
+  ns.PruneAll()
+  if sum.hours == 0 then
+    Print("type |cff4fc3f7/fh|r to open. Open the auction house and press Scan to start learning prices. |cff8a93a3(created by Baj)|r")
+  end
+  if ns.OnLogin then ns.OnLogin() end
+end
+
+function On.PLAYER_LOGOUT()
+  ns.FinishScan()
+  ns.SaveStore()
+end
+
+-- Notice the player's own searches, so the sniper keeps out of the way. These hooks only take note of the
+-- time; they never change or replace what the game does.
+local hooked
+local function HookSearches()
+  if hooked or not hooksecurefunc then return end
+  hooked = true
+  if C_AuctionHouse.SendSearchQuery then
+    hooksecurefunc(C_AuctionHouse, "SendSearchQuery", function() ns.lastManualSearch = Now() end)
+  end
+  if C_AuctionHouse.SendBrowseQuery then
+    hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", function()
+      if not ns.sniperQuerying then ns.lastManualSearch = Now() end
+    end)
+  end
+  local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
+  if bar and bar.StartSearch then
+    hooksecurefunc(bar, "StartSearch", function() ns.lastManualSearch = Now() end)
+  end
+end
+
+function On.AUCTION_HOUSE_SHOW()
+  ns.ahOpen = true
+  ns.Detect()
+  ns.neutral = ns.AtNeutralAH()
+  if not ns.announced then
+    ns.announced = true
+    Print(("auction house: %s%s. Wrong? /fh house normal, pvp, rp, rppvp or hardcore."):format(ns.HouseName(),
+      ns.rulesOverridden and " (set by you)" or ""))
+  end
+  if C_AuctionHouse.QueryOwnedAuctions then pcall(C_AuctionHouse.QueryOwnedAuctions, {}) end
+  HookSearches()
+  ns.Store()
+  if ns.OnAHShow then ns.OnAHShow() end
+end
+
+function On.AUCTION_HOUSE_CLOSED()
+  if not ns.ahOpen then return end   -- the game sends this twice
+  ns.ahOpen = false
+  ns.SniperStop()
+  ns.ScanAHClosed()
+  ns.CleanLadders()
+  ns.SaveStore()
+  -- back to your own faction's prices once you walk away from Blackwater
+  if ns.neutral then ns.neutral = false ns.Store() end
+  if ns.OnAHClosed then ns.OnAHClosed() end
+end
+
+function On.REPLICATE_ITEM_LIST_UPDATE() ns.OnReplicateList() end
+function On.COMMODITY_SEARCH_RESULTS_UPDATED(itemID) ns.OnCommodityResults(itemID) end
+function On.ITEM_SEARCH_RESULTS_UPDATED(itemKey) ns.OnItemResults(itemKey) end
+function On.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED() ns.OnBrowseResults() end
+function On.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added) ns.OnBrowseResults(added) end
+function On.OWNED_AUCTIONS_UPDATED() ns.OnOwnedAuctions() end
+function On.BAG_UPDATE_DELAYED() ns.Changed("bags") end
+function On.ADDON_ACTION_BLOCKED(addon, what) if addon == ADDON then ns.OnBlocked(what) end end
+On.ADDON_ACTION_FORBIDDEN = On.ADDON_ACTION_BLOCKED
+
+local f = CreateFrame("Frame")
+for event in pairs(On) do f:RegisterEvent(event) end
+f:SetScript("OnEvent", function(_, event, ...) On[event](...) end)

@@ -7,7 +7,7 @@ local LISTINGS, ITEMS = tonumber(arg[2]) or 60000, tonumber(arg[3]) or 12000
 local here = arg[0]:match("^(.*[/\\])") or ""
 local Mock, api = dofile(here .. "mock.lua"), dofile(here .. "forever_api.lua")
 local clock = HIRES_CLOCK or os.clock
-local HOUR, DAY = 3600, 86400
+local HOUR = 3600
 local NOW = 1797940800
 
 math.randomseed(11)
@@ -58,9 +58,28 @@ local db = Saved()
 W:LoadAddon(dir)
 W.profiling = true
 
+-- time inside ForeverHours' own entry points, so the mock's own work isn't counted
+local inside
+local function Wrap(t, k, label)
+  local f = t[k]
+  t[k] = function(...)
+    if inside then return f(...) end
+    inside = true
+    local t0 = clock()
+    local a, b, c = f(...)
+    local d = (clock() - t0) * 1000
+    inside = nil
+    local w = W.worst[label]
+    if not w or d > w then W.worst[label] = d end
+    return a, b, c
+  end
+end
+W.worst = {}
+for _, k in ipairs({ "RunJobs", "Refresh", "OnBrowseResults", "OnScanState", "OnCommodityResults" }) do Wrap(W.ns, k, k) end
+
 local function Report(name, fn)
   collectgarbage() collectgarbage()
-  W.frameCost = {}
+  W.frameCost, W.worst = {}, {}
   local t0 = clock()
   fn()
   local direct = (clock() - t0) * 1000
@@ -70,6 +89,9 @@ local function Report(name, fn)
     if c > 5 then over = over + 1 end
   end
   print(("%-34s worst frame %7.1f ms   total %8.1f ms   frames over 5 ms %4d"):format(name, #W.frameCost > 0 and worst or direct, #W.frameCost > 0 and total or direct, over))
+  local parts = {}
+  for k, d in pairs(W.worst) do if d > 1 then parts[#parts + 1] = ("%s %.1f"):format(k, d) end end
+  if #parts > 0 then print("     longest calls (ms): " .. table.concat(parts, ", ")) end
 end
 local function Direct(name, fn)
   collectgarbage() collectgarbage()
