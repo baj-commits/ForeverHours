@@ -31,8 +31,9 @@ function ns.ItemChart(parent, width)
     self.bar:Paint(s, now)
     local pat = s and ns.Pattern(s)
     if pat and pat.gapPct >= 3 then
-      self.hours:SetText(("Next 24 h: cheapest %s %s, priciest %s %s"):format(T.Color("cheap", HourText(pat.lowH, now)), Money(pat.lowPrice),
-        T.Color("dear", HourText(pat.highH, now)), Money(pat.highPrice)))
+      local low, high = T.Color("cheap", HourText(pat.lowH, now)), T.Color("dear", HourText(pat.highH, now))
+      ns.UI.Fit(self.hours, ("Next 24 h: cheapest %s %s, priciest %s %s"):format(low, Money(pat.lowPrice), high, Money(pat.highPrice)),
+        ("Cheapest %s %s, priciest %s %s"):format(low, Money(pat.lowPrice), high, Money(pat.highPrice)), ("Cheapest %s, priciest %s"):format(low, high))
     elseif pat then self.hours:SetText("Next 24 h: about the same price all day")
     else self.hours:SetText(key and "Best hours: still learning" or "") end
   end
@@ -50,7 +51,7 @@ function ns.NormalText(s)
   if trend ~= "" then bits[#bits + 1] = trend end
   if s.external then bits[#bits + 1] = ns.ExternalText(s.external, s.extAge, true)
   elseif s.turn == 0 then bits[#bits + 1] = T.Color("warn", "hardly sells")
-  elseif s.turn then bits[#bits + 1] = T.Color("muted", ("~%s sell a day"):format(s.turn)) end
+  elseif s.turn then bits[#bits + 1] = T.Color("muted", ("~%s sell a day"):format(ns.Count(s.turn))) end
   local conf = ns.ConfLabel(s.conf)
   if conf ~= "" and not s.external then bits[#bits + 1] = conf end
   return table.concat(bits, "  ·  ")

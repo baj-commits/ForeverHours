@@ -53,12 +53,15 @@ function ns.ItemData(key)
 end
 
 -- "Cheapest 03:00 80s · Priciest 21:00 1g 25s · swing 56%"
+-- Several versions, longest first (see K.Fit).
 function ns.PatternText(r, now)
   if not r.lowH then return DIM .. "best hours: still learning|r" end
   if r.gapPct < 3 then return DIM .. "same price all day|r" end
-  return format("%sCheapest %s|r %s  %s·|r  %sPriciest %s|r %s  %s·|r  swing %s%d%%|r",
-    GOOD, ns.HourText(r.lowH, now), Money(r.lowPrice), DIM, BAD, ns.HourText(r.highH, now), Money(r.highPrice), DIM,
-    WARN, r.gapPct)
+  local low, high = GOOD .. "Cheapest " .. ns.HourText(r.lowH, now) .. "|r", BAD .. "Priciest " .. ns.HourText(r.highH, now) .. "|r"
+  local dot = "  " .. DIM .. "·|r  "
+  local swing = format("%sswing %s%d%%|r", dot, WARN, r.gapPct)
+  local prices = low .. " " .. Money(r.lowPrice) .. dot .. high .. " " .. Money(r.highPrice)
+  return prices .. swing, prices, low .. dot .. high .. swing
 end
 
 function ns.Ago(ts, now)
@@ -68,6 +71,8 @@ function ns.Ago(ts, now)
   return floor(m / 60) .. " h ago"
 end
 
+-- 0.4, 12, 1203: no false precision
+function ns.Count(n) return n >= 10 and floor(n + 0.5) or format("%.1f", n):gsub("%.0$", "") .. "" end
 function ns.AboutDays(d) return d < 1.5 and "about a day" or format("~%.0f days", d) end
 function ns.Days(d)
   if not d then return "" end

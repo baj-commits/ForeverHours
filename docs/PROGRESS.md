@@ -36,6 +36,7 @@ Rules of the code:
 - `lua tests/run.lua ForeverHours/` runs everything (Lua 5.1 to 5.4). Add `1/4` to `4/4` to run it in parts side by side. Without Lua: `pip install lupa`, then `python tests/runlua.py 5.1 tests/run.lua ForeverHours/`.
 - `lua tests/perf.lua ForeverHours/` measures work per frame. `luacheck ForeverHours tests` must be clean.
 - `tests/mock.lua` is a mock game client. It checks every `C_AuctionHouse` call and event name against `tests/forever_api.lua`, which `tests/gen_api.py` makes from Blizzard's interface code (github.com/Gethe/wow-ui-source, branch `forever`). It blocks restricted calls outside a click and records more than one per click.
+- `python tests/render.py tests/scene.lua <out folder>` draws every screen with made-up data (`tests/demo.lua`). `tests/test_layout.lua` checks the same screens for cut-off or overlapping text. Use `K.Fit` for lines that may get long.
 - `tests/fixture_1_2_3.lua` is saved data made by the real 1.2.3.
 
 ## Things learned about Forever

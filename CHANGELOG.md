@@ -24,6 +24,7 @@ Everything in the beta, plus crafting and a first screen that tells you what to 
 - Exact names and the bag filter ignore capital letters in Russian and other languages too.
 - Clicking in and out of a money setting no longer changes it. "1,234g" is understood.
 - Our tabs appear on the very first visit after logging in.
+- Long texts and big prices no longer run into each other or get cut off. Point at a row to see anything that was shortened.
 
 ## 2.0.0-beta
 A full auction house addon: shop, sell and cancel without leaving ForeverHours. Your prices, stars and settings carry over.

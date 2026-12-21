@@ -91,22 +91,22 @@ function ns.CancelAdvice(a, ladder, s, ctx, vendor)
     r.repost = price
     -- posting again at the price we'd suggest gains nothing
     if price >= a.unit then
-      r.state, r.why = "leave", "the cheaper ones are far under normal and should go quickly"
+      r.state, r.why = "leave", "cheaper ones are priced to go quickly"
       return r
     end
     if vendor and vendor > 0 and price * (100 - ctx.cutPct) / 100 <= vendor then
-      r.state, r.why = "leave", "posting again would earn less than a vendor pays"
+      r.state, r.why = "leave", "a vendor pays more than reposting"
       return r
     end
     -- What each choice should bring in. Posting again costs the price cut, a new deposit and any fee.
     local deposit = ctx.deposit and ctx.deposit(a.key) or 0
     r.lose = floor((a.unit - price) * (100 - ctx.cutPct) / 100 * a.qty + deposit * a.qty + (a.cost or 0))
     if r.days and r.days <= min(0.5, leftDays * 0.5) then
-      r.state, r.why = "leave", "the cheaper ones should sell well before yours runs out"
+      r.state, r.why = "leave", "cheaper ones should sell soon"
       return r
     end
     if s.turn == 0 then
-      r.state, r.why = "leave", "this hardly sells here, so posting again only costs another deposit"
+      r.state, r.why = "leave", "hardly sells, so save the deposit"
       return r
     end
   end

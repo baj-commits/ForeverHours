@@ -324,7 +324,13 @@ local function BuildWidgets(W)
   function M:GetStringWidth() return (TextSize(self)) end
   function M:GetUnboundedStringWidth() return (TextSize(self)) end
   function M:GetStringHeight() local w = self.__w or (Units(self, 1, 3)) return select(2, TextSize(self, w)) end
-  function M:IsTruncated() local w = Units(self, 1, 3) return w and TextSize(self) > w + 0.5 or false end
+  function M:IsTruncated()
+    local w = Units(self, 1, 3)
+    if self.__wrap == false then return w and TextSize(self) > w + 0.5 or false end
+    if not self.__h or not w then return false end   -- wraps, and grows as tall as it needs
+    local _, tall = TextSize(self, w)
+    return tall > self.__h + 0.5
+  end
 
   -- buttons
   function M:Enable() if self.__disabled then self.__disabled = false RunScript(self, "OnEnable") end end

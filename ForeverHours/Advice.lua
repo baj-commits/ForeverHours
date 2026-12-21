@@ -277,7 +277,7 @@ function ns.PostPrice(s, ladder, liveMin, ctx)
   if not lowest then return ns.Undercut(ref, ctx), "no recent prices - scan first", false, true end
   if lowest >= ref * 0.85 then return capped(ns.Undercut(lowest, ctx), ns.UndercutText(ctx, lowest) .. " the cheapest") end
   for i = 2, #prices do
-    if prices[i] >= ref * 0.85 then return capped(ns.Undercut(prices[i], ctx), "ignoring very cheap listing(s)") end
+    if prices[i] >= ref * 0.85 then return capped(ns.Undercut(prices[i], ctx), "ignoring very cheap ones") end
   end
   return ns.Undercut(ref, ctx), "everything listed is very cheap", true
 end
