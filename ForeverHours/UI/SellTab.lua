@@ -245,7 +245,7 @@ local function RefreshForm(ctx)
   f.sums.fee:SetText(sum and Money(sum.fee) .. T.Color("muted", (" (%d%%)"):format(ctx.cutPct)) or "-")
   f.sums.deposit:SetText(sum and (sum.depositEstimate and "~" or "") .. Money(sum.deposit) or "-")
   f.sums.days:SetText(not sum and "-" or not sum.days and T.Color("muted", "not known yet") or sum.days == math.huge and T.Color("warn", "hardly ever")
-    or sum.days < 1 and "within a day" or ("in ~%.0f days"):format(sum.days))
+    or sum.days < 1 and "within a day" or "in " .. ns.AboutDays(sum.days))
   local armed = sum and guard:IsArmed(GuardKey(ns.RoundPrice(price, ctx), qty, duration))
   local kind, label = "main", "Post"
   if S.pending then label, kind = "Confirm", "danger"

@@ -16,7 +16,7 @@ files["ForeverHours"] = {
     "GameTooltip", "GetCVar", "GetCurrentRegion", "GetCursorPosition", "GetMinimapShape", "GetPhysicalScreenSize", "GetMinimapZoneText", "GetRealmName",
     "GetServerTime", "GetSubZoneText", "GetTime", "GetTimePreciseSec", "GetZoneText", "ITEM_QUALITY_COLORS", "IsAltKeyDown", "IsShiftKeyDown", "IsModifiedClick",
     "ItemLocation", "GetMoney", "StaticPopup_Hide", "PanelTemplates_DeselectTab", "PanelTemplates_SelectTab", "AuctionHouseFrameTab", "Minimap",
-    "GetMerchantNumItems", "GetMerchantItemID", "C_MerchantFrame", "C_TradeSkillUI", "ProfessionsFrame", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "PlaySound", "SOUNDKIT", "STANDARD_TEXT_FONT", "TooltipDataProcessor",
+    "GetMerchantNumItems", "GetMerchantItemID", "GetProfessions", "GetProfessionInfo", "C_MerchantFrame", "C_TradeSkillUI", "ProfessionsFrame", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "PlaySound", "SOUNDKIT", "STANDARD_TEXT_FONT", "TooltipDataProcessor",
     "UIParent", "UISpecialFrames", "UnitExists", "UnitFactionGroup", "UnitFullName", "UnitName", "date", "debugprofilestop",
     "hooksecurefunc", "time", "tinsert", "geterrorhandler",
   },

@@ -21,7 +21,7 @@ local DEPENDS = {
     scan = true, settings = true, house = true },
   craft = { craft = true, prices = true, recipes = true, watch = true, settings = true, house = true },
   deals = { deals = true, dealsReady = true, watch = true, settings = true, house = true },
-  shop = { watch = true, prices = true, settings = true, house = true },
+  shop = { watch = true, warm = true, prices = true, settings = true, house = true },
   sell = { bags = true, warm = true, mine = true, prices = true, watch = true, settings = true, house = true },
   farm = { farm = true, scan = true, watch = true, settings = true, house = true },
   flip = { flip = true, scan = true, watch = true, settings = true, house = true },
@@ -140,18 +140,30 @@ local function Bags(ctx)
   return undercut, ns.BuildSell(bag, ns.GetStats(), ctx)
 end
 
+-- your starred items, still being worked out (the last list stays until then)
+local starred, starredAt = {}, nil
+local function Starred(ctx)
+  local ids = {}
+  for id in pairs(ForeverHoursDB.watch) do ids[#ids + 1] = id end
+  local ready = ns.Warm(ids)
+  if ready then starred, starredAt = ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx), ns.Store()
+  elseif starredAt ~= ns.Store() then starred = {} end   -- another auction house
+  return starred, not ready
+end
+
 local function BuildList(ctx)
   if active == "now" then
     local undercut, bags, _, busy = Bags(ctx)
     local farm, busyFarm = ns.BackgroundList("farm")
     local craft, busyCraft = ns.CraftList()
     local deals, busyDeals = ns.ShownDeals()
+    local shop, busyShop = Starred(ctx)
     -- the same advice as the Cancelling tab: not the ones better left up
     local cancel, advised = {}, {}
     for _, r in ipairs(#undercut > 0 and ns.CancelRows(ctx) or {}) do if r.state == "cancel" then advised[r.key .. "|" .. r.unit] = true end end
     for _, r in ipairs(undercut) do if advised[r.id .. "|" .. r.mine] then cancel[#cancel + 1] = r end end
     return ns.BuildNow({ deals = deals, undercut = cancel, sell = bags, craft = craft, farm = farm,
-      shop = ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx) }, ctx), nil, busy or busyFarm or busyCraft or busyDeals
+      shop = shop }, ctx), nil, busy or busyFarm or busyCraft or busyDeals or busyShop
   elseif active == "craft" then
     local items, busy = ns.CraftList()
     return items, nil, busy
@@ -159,7 +171,9 @@ local function BuildList(ctx)
   if active == "deals" then
     local items, busy = ns.ShownDeals()
     return items, nil, busy
-  elseif active == "shop" then return ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx)
+  elseif active == "shop" then
+    local items, busy = Starred(ctx)
+    return items, nil, busy
   elseif active == "sell" then
     local items, bags, total, busy = Bags(ctx)
     for _, r in ipairs(bags) do items[#items + 1] = r end

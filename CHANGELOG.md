@@ -10,13 +10,15 @@ Everything in the beta, plus crafting and a first screen that tells you what to 
 - **Crafting:** a panel under the crafting window shows what a recipe costs, what it brings in after the auction fee, and the profit. Point at it to see every reagent. With the auction house open too, **Search reagents** looks them all up in one click.
 - The new **Crafting** tab ranks every recipe you know by what it could earn you in a day. Open each of your professions once to add its recipes.
 - Reagents you can make yourself are counted at whichever is cheaper, buying or making. Vendor prices are learned when you open a vendor's shop. If a price isn't known, it says which one instead of counting it as zero.
+- Costs are for the whole amount you need, so one cheap listing can't make a craft look like a bargain. If too few are listed, the rest counts at the normal price and the figure is marked "~". The daily figure allows for reagents getting dearer as you buy more.
 
 **Fixed since the beta**
 - Changing the quantity right after pressing **Buy** could put the old, lower total on the **Confirm** button.
 - **Confirm** on the Selling tab could post the price from before your last change.
 - Posting several pieces of the same gear counts them up, and says how far it got if it stops.
 - Posting, buying and cancelling wait until the auction house is ready, as Blizzard's own buttons do.
-- Searches: results of an old search can't end up in a new one, a search can't get stuck, and searching in Blizzard's own tab ends ours.
+- Searches: results of an old search can't end up in a new one, a search can't get stuck, and searching in Blizzard's own tab ends ours. The same goes for the sniper's last search.
+- If the price the auction house gives doesn't fit the listings on screen, you're told before you confirm.
 - Prices you share with another player's listings can be bought even if one of the listings is yours.
 - An item no longer goes missing from the Selling tab because one damaged stack can't be sold.
 - Exact names and the bag filter ignore capital letters in Russian and other languages too.

@@ -246,8 +246,6 @@ local function Candidates(st, minTurn, minPrice, wanted, pause)
   return out
 end
 
--- Farming and Flip look at every item, so they are built in the background; the last result stays on
--- screen until then. They change when a full scan does, not with every search.
 -- The same as GetStats, but nil for items whose statistics aren't worked out yet (see ns.Warm).
 local readyStats = setmetatable({}, { __index = function(_, key)
   local st, now = ns.Store(), Now()
@@ -256,32 +254,57 @@ end })
 function ns.ReadyStats() return readyStats end
 
 -- Are the statistics of these items ready? If not, work them out in the background ("warm" when done).
+local cold = {}
 function ns.Warm(ids)
-  local st, now, cold = ns.Store(), Now(), {}
-  for _, id in ipairs(ids) do if not st:HasStats(id, now) then cold[#cold + 1] = id end end
-  if #cold <= 1 then return true end
+  local st, now, more = ns.Store(), Now(), {}
+  for _, id in ipairs(ids) do if not st:HasStats(id, now) then more[#more + 1] = id end end
+  if #more <= 1 then return true end
+  for _, id in ipairs(more) do cold[#cold + 1] = id end   -- added to a job that's already running, too
   if not ns.JobRunning("warm") then
     ns.Job("warm", function(pause)
-      for _, id in ipairs(cold) do pause() st:Stats(id, now) end
-      ns.Changed("warm")
-    end)
+      while cold[1] do
+        local list = cold
+        cold = {}
+        for _, id in ipairs(list) do
+          pause()
+          if not ns.Store():HasStats(id, Now()) then ns.Store():Stats(id, Now()) end
+        end
+        ns.Changed("warm")   -- redrawing may ask for more
+      end
+    end, function() cold = {} end)
   end
   return false
 end
 
 -- The Crafting list. Prices change all the time while you browse, so for those alone it's rebuilt at most
--- every 20 seconds.
+-- every 20 seconds. It's also rebuilt when a listing it counted on turns an hour old, and a few times when the game
+-- hadn't loaded some items yet.
+local craftTimer, craftTries = false, 0
+local function CraftAgain(seconds)   -- whoever shows the list asks for it again then
+  if craftTimer then return end
+  craftTimer = true
+  C_Timer.After(seconds, function() craftTimer = false ns.Emit("changed", "craft") end)
+end
+
 function ns.CraftList()
   local V, now = ns.versions, Now()
   local key = table.concat({ V.scan or 0, V.settings or 0, V.house or 0, V.recipes or 0, floor(now / 3600), ns.CharKey() }, ":")
   local have = ns.craftList
-  if have and have.key == key and (have.prices == V.prices or now - have.at < 20) then return have, false end
+  if have and have.key == key and now < have.expires then
+    if have.prices == V.prices then return have, false end
+    if now - have.at < 20 then CraftAgain(20 - (now - have.at)) return have, false end
+  end
   if not ns.JobRunning("list craft") then
     local st, prices = ns.Store(), V.prices
     ns.Job("list craft", function(pause)
-      local list = ns.BuildCraft(ns.MyRecipes(), function(id) return st:Stats(id, now) end,
-        function(id) return ns.VendorPrice(id) or 0 end, ns.CraftContext(), pause)
-      list.key, list.prices, list.at = key, prices, now
+      local ctx = ns.CraftContext(pause)
+      local list = ns.BuildCraft(ns.MyRecipes(), function(id) return st:Stats(id, now) end, ns.VendorPrice, ctx, pause)
+      list.key, list.prices, list.at, list.expires = key, prices, now, ctx.oldest and ctx.oldest + 3601 or math.huge
+      if not list.incomplete then craftTries = 0
+      elseif craftTries < 3 then
+        craftTries, list.expires = craftTries + 1, now + 5
+        CraftAgain(6)
+      end
       if st == store then ns.craftList = list end
       ns.Emit("changed", "craft")
     end)
@@ -289,6 +312,8 @@ function ns.CraftList()
   return have and have.key == key and have or {}, true
 end
 
+-- Farming and Flip look at every item, so they are built in the background; the last result stays on
+-- screen until then. They change when a full scan does, not with every search.
 local BUILDERS = {
   farm = { field = "farmList", build = "BuildFarm", gather = true, turn = 0.5 },
   flip = { field = "flipList", build = "BuildFlip", turn = 1 },

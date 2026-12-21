@@ -68,11 +68,12 @@ function ns.Ago(ts, now)
   return floor(m / 60) .. " h ago"
 end
 
+function ns.AboutDays(d) return d < 1.5 and "about a day" or format("~%.0f days", d) end
 function ns.Days(d)
   if not d then return "" end
   if d == math.huge then return "hardly sells" end
   if d < 1 then return "sells within a day" end
-  return format("sells in ~%.0f days", d)
+  return "sells in " .. ns.AboutDays(d)
 end
 
 function ns.Under(p) return format("%d%% under normal", p) end

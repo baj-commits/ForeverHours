@@ -39,6 +39,15 @@ function K.Line(parent, size, color, justify)
   return fs
 end
 
+-- Show the first of these texts that fits on the line; the last one if none does.
+function K.Fit(fs, ...)
+  local width, n = fs:GetWidth(), select("#", ...)
+  for i = 1, n do
+    fs:SetText((select(i, ...)))
+    if width <= 0 or fs:GetUnboundedStringWidth() <= width then return end
+  end
+end
+
 -- Borders exactly one screen pixel thick, whatever the UI scale.
 local borders = setmetatable({}, { __mode = "k" })
 local function PixelOf(frame)

@@ -305,6 +305,7 @@ function ns.BuildSell(bag, stats, ctx)
       local ladder = ctx.ladder and ctx.ladder[b.id]
       local live = ctx.live and ctx.live[b.id]
       local hold
+      r.goodHour = r.highPct and s.hours[cur] and s.hours[cur] >= r.highPct - 3 or false   -- only if this hour is known
       r.post, r.postWhy, hold, r.stale = ns.PostPrice(s, ladder, live and ctx.now - live.ts <= 3600 and live.price or nil, ctx)
       r.ahEach = ns.NetSale(b.id, s, ctx, r.post)
       r.days = ns.DaysToSell(s, ns.UnitsAhead(ladder, r.post), b.count)

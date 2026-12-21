@@ -3,7 +3,7 @@
 local _, ns = ...
 ns = ns or {}
 
-local floor, max, min = math.floor, math.max, math.min
+local floor, ceil, max, min = math.floor, math.ceil, math.max, math.min
 
 -- Supplies that ordinary trade vendors sell. No prices here: they're learned when you visit one. Until then this
 -- only lets the addon say where to go for a missing price.
@@ -13,11 +13,11 @@ for id in ([[2320 2321 4291 8343 14341  3371 3372 8925  2880 3466 3857  2678 269
 
 -- One recipe as saved: { o = item made, n = how many on average, r = { {quantity, itemID, other itemIDs...}, ... } }.
 -- schematic is C_TradeSkillUI.GetRecipeSchematic's answer. nil when it doesn't make an item from items.
-function ns.ReadRecipe(schematic, basic, currency)
+function ns.ReadRecipe(schematic, currency)
   if not schematic or schematic.isRecraft then return nil end
   local out = { o = schematic.outputItemID, n = max(1, ((schematic.quantityMin or 1) + (schematic.quantityMax or 1)) / 2), r = {} }
   for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
-    if slot.required and slot.reagentType == basic then
+    if slot.required then
       local part = { slot.quantityRequired }
       if slot.dataSlotType ~= currency then
         for _, reagent in ipairs(slot.reagents or {}) do if reagent.itemID then part[#part + 1] = reagent.itemID end end
@@ -29,73 +29,122 @@ function ns.ReadRecipe(schematic, basic, currency)
   return out
 end
 
--- What `qty` of an item costs. ctx.buyPrice(id, qty) -> total, how ("ah", "usual", "vendor", "auctionator")
--- or nil. If you know recipes for it (ctx.recipesFor gives a list) and making it is cheaper, or it can't be bought,
--- make it. Returns total, how, whether it's an estimate.
-local function PartCost(id, qty, ctx, seen, depth)
-  local total, how = ctx.buyPrice(id, qty)
-  local estimate = how == "usual" or how == "auctionator"
-  local own = depth < 4 and not seen[id] and ctx.recipesFor and ctx.recipesFor(id)
-  for _, recipe in ipairs(own or {}) do
-    local c = ns.CraftCost(recipe, ctx, seen, depth + 1)
-    local made = floor(c.cost * qty / recipe.n + 0.5)
-    if c.missing[1] == nil and (not total or made < total) then total, how, estimate = made, "make", c.estimate end
-  end
-  return total, how, estimate
+local ESTIMATE = { usual = true, auctionator = true, lowest = true, some = true }
+local Cost
+
+local function With(used, id, qty)
+  local out = {}
+  for k, v in pairs(used) do out[k] = v end
+  out[id] = (out[id] or 0) + qty
+  return out
 end
 
--- { cost, estimate = true if any price isn't today's, missing = { ids }, parts = { {id, qty, total, how}, ... } }
-function ns.CraftCost(recipe, ctx, seen, depth)
-  seen, depth = seen or {}, depth or 0
-  local out = { cost = 0, missing = {}, parts = {}, estimate = false }
+-- The cheapest way to get `qty` more of an item, when the units in `used` are already spoken for (so a cheap
+-- listing is never counted twice). ctx.buyPrice(id, qty) -> total, how: "ah", "vendor", or an estimate ("usual",
+-- "auctionator", "lowest", "some"); nil, "few" = not enough for sale and no normal price; nil = nothing known.
+-- If you know recipes for it (ctx.recipesFor gives a list) and making it is cheaper, or it can't be bought: make it.
+local function PartCost(id, qty, ctx, used, seen, depth)
+  if ctx.pause then ctx.pause() end
+  local had = used[id] or 0
+  local total, how = ctx.buyPrice(id, had + qty)
+  if total and had > 0 then total = total - (ctx.buyPrice(id, had) or 0) end
+  local best = { id = id, qty = qty, total = total, how = how, estimate = ESTIMATE[how] or false }
+  if total then best.used = With(used, id, qty) end
+  local own = depth < 4 and not seen[id] and ctx.recipesFor and ctx.recipesFor(id)
+  for _, recipe in ipairs(own or {}) do
+    -- whole crafts: that's what has to be bought. Leftovers keep their share of the cost.
+    local crafts = ceil(qty / recipe.n)
+    local c = Cost(recipe, crafts, ctx, used, seen, depth + 1)
+    local made = floor(c.cost * min(1, qty / (crafts * recipe.n)) + 0.5)
+    if c.missing[1] == nil and (not best.total or made < best.total) then
+      best = { id = id, qty = qty, total = made, how = "make", estimate = c.estimate, parts = c.parts, used = c.used }
+    end
+  end
+  return best
+end
+
+function Cost(recipe, crafts, ctx, used, seen, depth)
+  local out = { cost = 0, missing = {}, few = {}, parts = {}, estimate = false }
   local before = recipe.o and seen[recipe.o]
   if recipe.o then seen[recipe.o] = true end
   for _, part in ipairs(recipe.r) do
-    local qty, best = part[1], nil
+    local qty, best = part[1] * crafts, nil
     for i = 2, #part do   -- any one of these will do: take the cheapest
-      local total, how, estimate = PartCost(part[i], qty, ctx, seen, depth)
-      if total and (not best or total < best.total) then best = { id = part[i], qty = qty, total = total, how = how, estimate = estimate } end
+      local p = PartCost(part[i], qty, ctx, used, seen, depth)
+      if not best or p.total and (not best.total or p.total < best.total) then best = p end
     end
-    if best then
-      out.cost = out.cost + best.total
-      out.estimate = out.estimate or best.estimate or false
+    best = best or { qty = qty }
+    if best.total then
+      out.cost, used = out.cost + best.total, best.used
+      out.estimate = out.estimate or best.estimate
     else
-      best = { id = part[2], qty = qty }
-      out.missing[#out.missing + 1] = part[2] or false
+      out.missing[#out.missing + 1] = best.id or false
+      if best.how == "few" then out.few[best.id] = true end
     end
     out.parts[#out.parts + 1] = best
   end
   if recipe.o then seen[recipe.o] = before end
+  out.used = used
   return out
 end
 
+-- What the reagents for `crafts` crafts (1 if left out) cost, all bought at once:
+-- { cost, estimate = true if any price isn't today's, missing = { ids }, few = { [id] = true if some are listed, but
+--   not enough }, parts = { {id, qty, total, how, parts (when you make it yourself)}, ... } }
+function ns.CraftCost(recipe, ctx, crafts) return Cost(recipe, crafts or 1, ctx, {}, {}, 0) end
+
 -- What making it once brings in.
--- { cost, missing, parts, estimate, post (price each), net (each, after the fee and lost deposits), vendor = true if a
---   vendor pays more, profit (nil if anything is unknown), why (the reason there's no profit figure) }
+-- { cost, missing, few, parts, estimate, post (price each), net (each, after the fee and lost deposits), vendor = true
+--   if a vendor pays more, bound = true if it can't go on the auction house, profit (nil if anything is unknown), why
+--   (the reason there's no profit figure) }
 function ns.CraftResult(recipe, s, ctx, vendorSell, key)
   local c = ns.CraftCost(recipe, ctx)
-  local r = { cost = c.cost, missing = c.missing, parts = c.parts, estimate = c.estimate, n = recipe.n, id = key or recipe.o }
+  local r = { cost = c.cost, missing = c.missing, few = c.few, parts = c.parts, estimate = c.estimate, n = recipe.n, id = key or recipe.o }
   vendorSell = vendorSell or 0
   if not recipe.o then r.why = "noitem" return r end
-  if ctx.soulbound and ctx.soulbound(recipe.o) then r.why = "soulbound" return r end
-  if s and s.nobs >= ns.MIN_OBS_FOR_USUAL then
+  if ctx.soulbound and ctx.soulbound(recipe.o) then
+    r.bound = true
+    if vendorSell <= 0 then r.why = "soulbound" return r end
+  elseif s and s.nobs >= ns.MIN_OBS_FOR_USUAL then
+    if ctx.note then ctx.note(r.id) end
     local live = ctx.live and ctx.live[r.id]
     r.post = ns.PostPrice(s, ctx.ladder and ctx.ladder[r.id], live and ctx.now - live.ts <= 3600 and live.price or nil, ctx)
     r.net = ns.NetSale(r.id, s, ctx, r.post)
     r.dead = ns.DoesNotSell(s)
     r.turn = s.turn
-    if s.external or s.turn == nil then r.estimate = true end
   end
   -- a vendor pays more, or is the only sale that's certain (and it covers the cost)
-  if vendorSell > 0 and vendorSell >= (r.net or 0) and (r.net or vendorSell * recipe.n > c.cost) then r.net, r.vendor = vendorSell, true end
+  if r.bound or vendorSell > 0 and vendorSell >= (r.net or 0) and (r.net or vendorSell * recipe.n > c.cost) then
+    r.net, r.vendor = vendorSell, true
+  elseif r.net and (s.external or s.turn == nil) then r.estimate = true end
   if not r.net then r.why = "nosale" return r end
   if c.missing[1] ~= nil then r.why = "missing" return r end
   r.profit = floor(r.net * recipe.n - c.cost + 0.5)
   return r
 end
 
+-- What you could earn a day: a quarter of the market, as on the Farming list. Reagents get dearer the more you buy,
+-- so the day's reagents are priced together, and if fewer crafts earn more it's fewer. Returns profit, crafts.
+local function PerDay(recipe, r, s, ctx)
+  local crafts = min(s.turn * 0.25, max(1, ns.Absorb(s))) / recipe.n
+  if crafts < 2 then return floor(r.profit * min(1, crafts)), min(1, crafts) end
+  local best, count = r.profit, 1
+  crafts = floor(crafts)
+  while crafts > 1 do
+    local c = ns.CraftCost(recipe, ctx, crafts)
+    local profit = floor(r.net * recipe.n * crafts - c.cost)
+    if c.missing[1] == nil and profit > best then
+      best, count = profit, crafts
+      if profit >= r.profit * crafts * 0.99 then break end   -- the last one is as cheap as the first
+    end
+    crafts = floor(crafts / 2)
+  end
+  return best, count
+end
+
 -- The Crafting list: what pays best per day first, then recipes that can't be judged yet.
--- recipes = { [recipeID] = recipe }, statsOf(id) and vendorOf(id) look an item up.
+-- recipes = { [recipeID] = recipe }, statsOf(id) and vendorOf(id) look an item up. vendorOf gives nil when the game
+-- hasn't loaded the item yet: then the list says so (out.incomplete).
 function ns.BuildCraft(recipes, statsOf, vendorOf, ctx, pause)
   local out, best = {}, {}
   local ids = {}
@@ -105,7 +154,9 @@ function ns.BuildCraft(recipes, statsOf, vendorOf, ctx, pause)
     local recipe = recipes[id]
     if recipe and recipe.o then
       local s = ns.StatsOr(statsOf(recipe.o), ctx, recipe.o)
-      local r = ns.CraftResult(recipe, s, ctx, vendorOf(recipe.o))
+      local vendor = vendorOf(recipe.o)
+      if not vendor then out.incomplete = true end
+      local r = ns.CraftResult(recipe, s, ctx, vendor)
       r.recipe, r.craft = id, true
       if s then
         local pat = ns.Pattern(s)
@@ -113,11 +164,10 @@ function ns.BuildCraft(recipes, statsOf, vendorOf, ctx, pause)
       end
       local keep = false
       if r.profit then
-        -- how many a day you could sell: a quarter of the market, as on the Farming list. A vendor takes any number.
-        r.share = r.vendor and 20 or s.turn and min(s.turn * 0.25, max(1, ns.Absorb(s))) or nil
-        r.perDay = r.share and floor(r.profit * r.share / recipe.n) or nil
         keep = r.profit > 0 and (r.vendor or not r.dead)
-        r.score = r.perDay and r.perDay * (s and s.conf or 1) or r.profit / 1e6
+        if keep and not r.vendor and s.turn then r.perDay, r.crafts = PerDay(recipe, r, s, ctx) end
+        -- a vendor takes any number, but nobody knows how many you'd make: that counts as one craft
+        r.score = r.perDay and r.perDay * (s.conf or 1) or r.vendor and r.profit or r.profit / 1e6
       elseif r.why == "missing" then keep, r.score = true, -1e6 - #r.missing end
       -- two recipes for the same item: only the better one
       local other = best[recipe.o]
@@ -130,7 +180,7 @@ function ns.BuildCraft(recipes, statsOf, vendorOf, ctx, pause)
 end
 
 -- What `qty` units cost from a list of listings { {price, count}, ... }, cheapest first. If fewer are listed, the
--- rest is counted at the last price; second result: how many are really there.
+-- rest is counted at the last price; then: how many are really there, and that last price.
 function ns.LadderCost(ladder, qty)
   local total, got, last = 0, 0, nil
   for _, u in ipairs(ladder) do
@@ -139,7 +189,7 @@ function ns.LadderCost(ladder, qty)
     total, got, last = total + n * u[1], got + n, u[1]
   end
   if not last then return nil, 0 end
-  return total + (qty - got) * last, got
+  return total + (qty - got) * last, got, last
 end
 
 -------------------------------------------------------------------- what should I do right now?

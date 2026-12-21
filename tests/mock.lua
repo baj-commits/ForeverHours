@@ -910,8 +910,17 @@ local function BuildCrafting(W)
     return { recipeID = id, name = r.name, quantityMin = r.min or 1, quantityMax = r.max or r.min or 1, outputItemID = r.makes, reagentSlotSchematics = slots, isRecraft = isRecraft }
   end
   function C.IsNPCCrafting() return false end
+  -- W.professions = { {name, skill line}, ... }
+  W.professions = { { "Blacksmithing", 164 } }
+  function C.GetChildProfessionInfo() return { professionID = 0 } end
+  function C.GetBaseProfessionInfo() local p = W.professions[1] return { professionID = p and p[2] or 0, professionName = p and p[1] or "" } end
+  G.GetProfessions = function() local out = {} for i = 1, #W.professions do out[i] = i end return unpack(out, 1, 7) end
+  G.GetProfessionInfo = function(i) local p = W.professions[i] return p[1], 134400, 100, 150, 1, 0, p[2], 0 end
   for name in pairs(C) do assert(api.spaces.C_TradeSkillUI[name], "mock has a function Forever lacks: " .. name) end
-  function C.GetFilteredRecipeIDs() local out = {} for i, r in ipairs(W.recipes) do out[i] = r.id end return out end   -- used by Blizzard's window, not in its docs
+  function C.GetFilteredRecipeIDs() local out = {} for i, r in ipairs(W.recipes) do out[i] = r.id end return out end   -- these are used by Blizzard's window, but not in its docs
+  function C.IsTradeSkillLinked() return false end
+  function C.IsTradeSkillGuild() return false end
+  function C.IsTradeSkillGuildMember() return false end
   G.C_TradeSkillUI = C
   function W:OpenProfession()
     if not G.ProfessionsFrame then

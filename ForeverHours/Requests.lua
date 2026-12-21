@@ -17,15 +17,31 @@ local function SearchesLeft()
   return ns.SEARCHES_PER_MINUTE - #searches
 end
 
+-- The answer to a name search doesn't say which search it belongs to. So the next one waits until the last one,
+-- whoever sent it, is answered, or for some seconds at most.
+local BROWSE_WAIT = 8
+local browsing
+function ns.BrowseSent() browsing = Clock() end
+function ns.BrowseAnswered() browsing = nil end
+
+local function MayGo(r)
+  if r.browse and browsing and Clock() - browsing < BROWSE_WAIT then return false end
+  return not r.search or SearchesLeft() > 0
+end
+
 local function Step()
-  local r = queue[1]
-  if not r or not ns.ahOpen then
+  if not queue[1] or not ns.ahOpen then
     if ticker then ticker:Cancel() ticker = nil end
     return
   end
   if Clock() - lastSent < GAP or not ns.ServerReady() then return end
-  if r.search and SearchesLeft() <= 0 then return end
-  table.remove(queue, 1)
+  local at, r = 1, queue[1]
+  if r.browse and not MayGo(r) then   -- something else needn't wait for that
+    at, r = nil, nil
+    for i = 2, #queue do if not queue[i].browse then at, r = i, queue[i] break end end
+  end
+  if not r or not MayGo(r) then return end
+  table.remove(queue, at)
   lastSent = Clock()
   if r.search then searches[#searches + 1] = lastSent end
   ns.sending = true   -- so our notes of the player's own searches leave this one out (see Events)
@@ -39,10 +55,10 @@ end
 ns.BUSY = "The auction house is busy for a moment. Press again."
 function ns.CanSend() return ns.ahOpen and ns.ServerReady() end
 
--- group: a name, so a newer search can replace an older one. opts.search = counts as an item search.
+-- group: a name, so a newer search can replace an older one. opts.search = counts as an item search. opts.browse = a name search.
 function ns.Request(group, fn, opts)
   if not ns.ahOpen then return end
-  queue[#queue + 1] = { group = group, fn = fn, search = opts and opts.search, failed = opts and opts.failed }
+  queue[#queue + 1] = { group = group, fn = fn, search = opts and opts.search, browse = opts and opts.browse, failed = opts and opts.failed }
   if not ticker then ticker = C_Timer.NewTicker(0.1, Step) end
   Step()
 end

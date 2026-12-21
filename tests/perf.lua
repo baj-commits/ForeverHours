@@ -113,7 +113,14 @@ Direct("open the AH (one call)", (function() local done return function() if not
 Report("AH open, first 5 s", function() W:Advance(5) end)
 Report("full scan", function() W:Hardware(W.ns.StartScan) W:Advance(30) end)
 W:Check()
-if W.ns.LearnRecipes then Report("opening a profession, 400 recipes", function() W:OpenProfession() W:Advance(5) end) end
+if W.ns.LearnRecipes then Report("opening a profession, 400 recipes", function() W:OpenProfession() W:Advance(5) end)
+  Report("clicking through 20 recipes", function()
+    for i = 1, 20 do
+      local t0 = clock() W:PickRecipe(90000 + i * 5) W.frameCost[#W.frameCost + 1] = (clock() - t0) * 1000
+      W:Advance(0.5)
+    end
+  end)
+end
 for _, tab in ipairs({ "now", "craft", "deals", "sell", "farm", "shop" }) do
   Report("switch to the " .. tab .. " tab", function() W.ns.Show(tab) W:Advance(1) end)
   Report("AH open 20 s, " .. tab .. " tab", function() W:Advance(20) end)

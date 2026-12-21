@@ -44,11 +44,12 @@ local function HookSearches()
   if C_AuctionHouse.SendBrowseQuery then
     hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", function()
       if not ns.sniperQuerying then ns.lastManualSearch = Now() end
+      ns.BrowseSent()
       ns.OtherSearch()
     end)
   end
   for _, name in ipairs({ "SearchForItemKeys", "SearchForFavorites" }) do
-    if C_AuctionHouse[name] then hooksecurefunc(C_AuctionHouse, name, function() ns.OtherSearch() end) end
+    if C_AuctionHouse[name] then hooksecurefunc(C_AuctionHouse, name, function() ns.BrowseSent() ns.OtherSearch() end) end
   end
   local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
   if bar and bar.StartSearch then
@@ -84,6 +85,7 @@ function On.AUCTION_HOUSE_CLOSED()
   ns.StopSearch()
   ns.StopCheck()
   ns.DropRequests()
+  ns.BrowseAnswered()
   ns.ResetBuy()
   ns.DropPending()
   ns.sell.busy, ns.sell.series = nil, nil
@@ -100,14 +102,16 @@ function On.ITEM_SEARCH_RESULTS_UPDATED(itemKey) ns.OnItemResults(itemKey) end
 function On.COMMODITY_SEARCH_RESULTS_ADDED(itemID) ns.OnCommodityResults(itemID) end   -- more rows of the same
 function On.ITEM_SEARCH_RESULTS_ADDED(itemKey) ns.OnItemResults(itemKey) end
 function On.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+  ns.BrowseAnswered()
   ns.OnBrowseResults()
   ns.ShopBrowse(C_AuctionHouse.GetBrowseResults() or {})
 end
 function On.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
+  ns.BrowseAnswered()
   ns.OnBrowseResults(added)
   ns.ShopBrowse(added or {})
 end
-function On.AUCTION_HOUSE_BROWSE_FAILURE() ns.ShopBrowseFailed() end
+function On.AUCTION_HOUSE_BROWSE_FAILURE() ns.BrowseAnswered() ns.ShopBrowseFailed() end
 function On.ITEM_KEY_ITEM_INFO_RECEIVED(itemID) ns.OnItemKeyInfo(itemID) end
 function On.COMMODITY_PRICE_UPDATED(unit, total) ns.OnPriceQuoted(unit, total) end
 function On.COMMODITY_PRICE_UNAVAILABLE() ns.OnPriceUnavailable() end
@@ -119,6 +123,7 @@ function On.AUCTION_CANCELED(auctionID) ns.OnAuctionCanceled(auctionID) end
 function On.AUCTION_MULTISELL_UPDATE(done, total) ns.OnSeriesUpdate(done, total) end
 function On.AUCTION_MULTISELL_FAILURE() ns.OnSeriesFailed() end
 function On.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
+  ns.BrowseAnswered()   -- perhaps: it doesn't say which one
   ns.OnBuyDropped()
   ns.OnPostDropped()
   ns.OnCancelDropped()
@@ -128,6 +133,7 @@ function On.TRADE_SKILL_SHOW()
   ns.LearnRecipes()
 end
 function On.TRADE_SKILL_LIST_UPDATE() ns.LearnRecipes() end
+function On.SKILL_LINES_CHANGED() ns.OnSkills() end
 function On.MERCHANT_SHOW() ns.LearnVendor() end
 function On.MERCHANT_UPDATE() ns.LearnVendor() end
 function On.AUCTION_HOUSE_POST_ERROR() ns.OnPostFailed() end

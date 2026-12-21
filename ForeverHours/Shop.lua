@@ -190,7 +190,7 @@ function Next(token)
     step.sent = true
     if step.keys then C_AuctionHouse.SearchForItemKeys(step.keys, ns.Sorts("Price", "Name"))
     else C_AuctionHouse.SendBrowseQuery(Query(step)) end
-  end, { failed = function() search.note = "The game refused one of the searches." Next(token) end })
+  end, { browse = true, failed = function() search.note = "The game refused one of the searches." Next(token) end })
   Watchdog(token, step)
   ns.Changed("results")
 end
@@ -308,8 +308,8 @@ function ns.ShopBrowse(results)
   if not ns.JobRunning("shop") then ns.Job("shop", ReadPages, function() Finish("Something went wrong reading the results.") end) end
   if more then
     local token = search.token
-    ns.Request("shop", function() C_AuctionHouse.RequestMoreBrowseResults() end,
-      { failed = function() if search.step == step then search.note = "The game refused one of the searches." Next(token) end end })
+    ns.Request("shop", function() ns.BrowseSent() C_AuctionHouse.RequestMoreBrowseResults() end,
+      { browse = true, failed = function() if search.step == step then search.note = "The game refused one of the searches." Next(token) end end })
   end
 end
 
@@ -474,7 +474,11 @@ function ns.OnPriceQuoted(unit, total)
   if total < whole * 0.5 or total > whole * 2 then return end
   unanswered = nil
   buy.unit, buy.total = unit, total
-  SetBuy("quoted")
+  -- does it fit the listings on screen? If not, the market moved, or this is a very late answer about another item
+  local expected, got = ns.CostOf(ns.Listings(ns.PlainKey(buy.itemID)), buy.qty)
+  if got >= buy.qty and (total < expected * 0.8 or total > expected * 1.25) then
+    SetBuy("quoted", "This isn't what the list shows. Look at the price before you confirm.", "warn")
+  else SetBuy("quoted") end
 end
 
 function ns.OnPriceUnavailable()

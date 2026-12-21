@@ -162,7 +162,8 @@ local function Progress(done)
   S.done = max(S.done, done)
   sell.busy = GetTime()   -- still going
   if S.done >= S.total then
-    sell.late = { n = S.total - S.created, at = GetTime() }   -- events still to come belong to these
+    -- events still to come belong to these; if none came at all, this server doesn't send them
+    sell.late = S.created > 0 and { n = S.total - S.created, at = GetTime() } or nil
     Posted()
   else
     sell.note, sell.noteColor = ("Posting: %d of %d are up..."):format(S.done, S.total), "muted"

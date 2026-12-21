@@ -74,7 +74,7 @@ local function SellHelper(sellFrame)
     local bits = { "you keep ~" .. Money(keep) }
     if s.external then bits[#bits + 1] = ns.ExternalText(s.external, s.extAge, true) end
     if days == math.huge then bits[#bits + 1] = WARN .. "hardly sells here|r"
-    elseif days then bits[#bits + 1] = days < 1 and "sells within a day" or format("~%.0f days", days) end
+    elseif days then bits[#bits + 1] = days < 1 and "sells within a day" or ns.AboutDays(days) end
     if vend >= keep and vend > 0 then bits[#bits + 1] = WARN .. "vendor pays more (" .. Money(vend) .. ")|r" end
     local pat = ns.Pattern(s)
     if pat and pat.gapPct >= 3 then bits[#bits + 1] = "priciest " .. HourText(pat.highH, ctx.now) end

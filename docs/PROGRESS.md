@@ -9,7 +9,7 @@ A new session can continue from this file alone. The full brief is summarised at
 |---|---|---|
 | 1 | 1.3.0: audit, fixes, speed, minimap icon | done, reviewed, waiting for in-game checks |
 | 2 | 2.0.0-beta: theme, Shopping, Selling, Cancelling and ForeverHours tabs, tooltips, warnings | done, reviewed, waiting for in-game checks |
-| 3 | 2.0.0: crafting, "what should I do right now?", polish | built and tested offline, being reviewed |
+| 3 | 2.0.0: crafting, "what should I do right now?", polish | done, reviewed, waiting for in-game checks |
 
 ## How the code is laid out
 `ForeverHours/` in load order (see the .toc):
@@ -26,6 +26,10 @@ Rules of the code:
 - Every price suggestion goes through `ns.Undercut` / `ns.PostPrice` with `ctx`.
 - Statistics cost about a millisecond per item the first time. Call `ns.Warm(ids)` before drawing many: it works them out in the background and sends "warm" when done.
 - Vendor prices are only ever learned from vendors (`ForeverHoursDB.vendorBuy`, copper each). There was a built-in list; public sources don't say whether their prices are per piece or per stack, so it was dropped.
+- Crafting costs (`ns.CraftCost`) keep a tally of units already used, so a listing is never counted twice, and price whole crafts. `ns.BuyPrice` says how it got a price; anything but "ah" and "vendor" is an estimate.
+- The answer to a name search doesn't say which search it's for, so `Requests.lua` sends the next one only after the last is answered (`opts.browse`), the sniper's included.
+- An item with nothing in the last 14 days keeps a "nothing there" result in `Store.stats`. Without it, background work repeats for ever.
+- Recipes are saved with the character's skill line (`recipe.c`). Those of a dropped profession stay saved but don't count.
 - Item keys: `itemID`, `"itemID:suffix"`, or `"itemID:b<bonus>"` until the suffix is learned (see `Items.lua`).
 
 ## Testing

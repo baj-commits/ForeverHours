@@ -420,6 +420,12 @@ function Store:Prune(now, pause)
   for hi in pairs(house.hours) do if hi < oldHour then house.hours[hi] = nil end end
 end
 
+-- Keep what was worked out. They're only a convenience, so they don't pile up.
+local function Keep(self, id, s)
+  if self.nstats >= 4000 then self.stats, self.nstats = {}, 0 end
+  self.stats[id], self.nstats = s, self.nstats + 1
+end
+
 -- Statistics for one item.
 -- { base (usual lowest price), usual (usual market value), min, mkt, qty, lastTs, turn, nobs, days,
 --   hours = {[0..23] = % of base} }  Hours are UTC hours of the day.
@@ -432,10 +438,13 @@ end
 
 function Store:Stats(id, now)
   local s = self.stats[id]
-  if s and now - s.at < 3600 then return s end
+  if s and now - s.at < 3600 then return not s.none and s or nil end
   if self.house.mixed and self.house.mixed[id] then return nil end
   local r = self:Peek(id)
-  if not r then return nil end
+  if not r then
+    if self.house.items[id] then Keep(self, id, { at = now, none = true }) end   -- unreadable: don't try again and again
+    return nil
+  end
   local oldHour = floor((now - ns.WINDOW) / 3600)
   local recentHour = floor((now - 3 * 86400) / 3600)
   local vals, n, recent, nr, dayVals, nd, recentDays = {}, 0, {}, 0, {}, 0, {}
@@ -449,7 +458,7 @@ function Store:Stats(id, now)
       dv[#dv + 1] = v
     end
   end
-  if n == 0 then return nil end
+  if n == 0 then Keep(self, id, { at = now, none = true }) return nil end   -- nothing in the last 14 days
   -- price level: recent 3 days if there is enough, else the 14-day median
   local base14 = ns.Median(vals, n)
   local base = nr >= 3 and ns.Median(recent, nr) or base14
@@ -526,9 +535,7 @@ function Store:Stats(id, now)
     at = now, base = base, low = low, trend = trend, usual = usual, nmarket = nm, min = r.lm, mkt = r.lk > 0 and r.lk or r.lm, qty = r.lq,
     lastTs = r.lt, turn = turn, nobs = n, days = nd, hours = hours, hoursN = hoursN, conf = conf, noise = noise,
   }
-  -- worked-out results are only a convenience: don't let them pile up
-  if self.nstats >= 4000 then self.stats, self.nstats = {}, 0 end
-  self.stats[id], self.nstats = s, self.nstats + 1
+  Keep(self, id, s)
   return s
 end
 

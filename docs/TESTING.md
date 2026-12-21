@@ -12,8 +12,12 @@ Everything under 2.0.0-beta and 1.3.0 below still applies. The new parts:
 
 ### Crafting
 - [ ] Open a profession. A panel sits under the window, not covering anything (try UI scale 0.64 and 1.15, and with the auction house open beside it).
+- [ ] The panel doesn't get in the way of your action bars. If it does, tell me your UI scale.
 - [ ] Choose a few recipes. Check one by hand: reagent prices, the total, the 5% fee.
 - [ ] Open the shop of a trade supplies vendor, then look at a recipe that uses thread or vials. The price per piece is right, also for things sold in fives.
+- [ ] A recipe needing more of something than is listed shows "~". Point at the panel: it says too few are listed.
+- [ ] Look at another player's linked profession. Its recipes don't turn up on your Crafting tab.
+- [ ] Learn a new recipe with the crafting window open. It's added to the Crafting tab.
 - [ ] A recipe with an unknown price names the missing item and shows no profit.
 - [ ] With the auction house open, press **Search reagents**. Our Shopping tab opens with them. Clicking a result fills in how many you need.
 - [ ] Craft something with our panel showing. No "action blocked" message.
@@ -31,6 +35,7 @@ Everything under 1.3.0 below still applies. The new parts:
 - [ ] Drop-down menus and dialogs open above everything. Escape closes a dialog or a text box first.
 
 ### Shopping
+- [ ] Start a search, then a different one straight away. Only results of the second appear.
 - [ ] Star a few items, then press **Search this list**. All of them appear with a price.
 - [ ] Search for part of a name, an exact name, and with each filter. Try a search with thousands of results ("e").
 - [ ] Click a stackable item, type a quantity, press **Buy**. The button changes to **Confirm** with the total. Press it. You get exactly that many for that price.

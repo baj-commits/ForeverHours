@@ -76,10 +76,10 @@ return function(T)
   test("reading a recipe: only what's required, and any choice of reagent", function()
     local r = ns.ReadRecipe({ outputItemID = 5, quantityMin = 1, quantityMax = 4, reagentSlotSchematics = {
       { required = true, reagentType = 1, dataSlotType = 1, quantityRequired = 2, reagents = { { itemID = 10 }, { itemID = 11 } } },
-      { required = false, reagentType = 0, dataSlotType = 1, quantityRequired = 1, reagents = { { itemID = 12 } } } } }, 1, 3)
+      { required = false, reagentType = 0, dataSlotType = 1, quantityRequired = 1, reagents = { { itemID = 12 } } } } }, 3)
     eq(r.o, 5) eq(r.n, 2.5) eq(#r.r, 1) eq(r.r[1][1], 2) eq(r.r[1][3], 11)
     eq(ns.CraftCost(r, Ctx({ [10] = { 90, "ah" }, [11] = { 70, "ah" } })).cost, 140, "the cheaper of the two")
-    eq(ns.ReadRecipe({ reagentSlotSchematics = {} }, 1, 3), nil)
+    eq(ns.ReadRecipe({ reagentSlotSchematics = {} }, 3), nil)
   end)
 
   test("buying several from a list of listings costs what the listings say", function()

@@ -109,13 +109,13 @@ end
 local WHY = {
   deals = function(r) return r.vendor and "a vendor pays more than it costs"
     or format("%s, %s", r.discount and ns.Under(r.discount) or "cheap",
-      r.daysToSell and (r.daysToSell < 1 and "should resell within a day" or format("should resell in ~%.0f days", r.daysToSell))
+      r.daysToSell and (r.daysToSell < 1 and "should resell within a day" or "should resell in " .. ns.AboutDays(r.daysToSell))
       or "resale speed not known") end,
   sell = function(r)
     if r.undercut then return "somebody is cheaper than your auction" end
     if r.advice == "vendor" then return "a vendor pays more than you'd keep at the auction house" end
-    if r.highH and r.gapPct >= 3 then return "this is one of its best hours" end
-    return r.days and format("in your bags, sells in %s", r.days < 1 and "a day" or format("~%.0f days", r.days)) or "in your bags, sales speed not known"
+    if r.goodHour and r.gapPct >= 3 then return "this is one of its best hours" end
+    return r.days and "in your bags, " .. Days(r.days) or "in your bags, sales speed not known"
   end,
   shop = function(r) return format("on your list, %d%% under its normal price", 100 - r.nowPct) end,
   craft = function(r) return format("costs %s%s%s to make", r.estimate and "~" or "", Money(r.cost), DIM) end,
@@ -204,7 +204,7 @@ function ns.FillRow(row, r, now, stats, active)
       elseif r.advice == "vendor" or r.advice == "hold" or r.advice == "saturated" or r.advice == "nosale" then
         row.stripNote:SetText("")
       else
-        row.stripNote:SetText(DIM .. (r.postWhy or "") .. (r.days and (" · " .. Days(r.days)) or "") .. "|r")
+        K.Fit(row.stripNote, DIM .. (r.postWhy or "") .. (r.days and (" · " .. Days(r.days)) or "") .. "|r", DIM .. (r.postWhy or "") .. "|r")
       end
     end
   elseif active == "craft" then
@@ -215,7 +215,8 @@ function ns.FillRow(row, r, now, stats, active)
       row.stripNote:SetText(DIM .. (r.vendor and "sell it to a vendor" or r.perDay and format("~%s a day", Money(r.perDay)) or "sales speed not known") .. "|r")
     else
       row.value:SetText(DIM .. "can't tell yet|r")
-      row.valueSub:SetText(WARN .. ns.MissingText(r.missing) .. "|r")
+      local full, short = ns.MissingText(r)
+      K.Fit(row.valueSub, WARN .. full .. "|r", WARN .. short .. "|r")
       row.stripNote:SetText("")
     end
   elseif active == "farm" then
