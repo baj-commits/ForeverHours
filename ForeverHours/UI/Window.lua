@@ -138,6 +138,7 @@ end
 
 function ns.Refresh()
   if not frame or not frame:IsShown() then return end
+  ns.RestJobs()
   UpdateBar()
   local sum = ns.Store():Summary(ns.Now())
   local ctx = ns.Context(sum)

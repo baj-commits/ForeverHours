@@ -75,7 +75,7 @@ local function Wrap(t, k, label)
   end
 end
 W.worst = {}
-for _, k in ipairs({ "RunJobs", "Refresh", "OnBrowseResults", "OnScanState", "OnCommodityResults" }) do Wrap(W.ns, k, k) end
+for _, k in ipairs({ "RunJobs", "Refresh", "OnBrowseResults", "RefreshAHTab", "OnListings", "OnCommodityResults" }) do if W.ns[k] then Wrap(W.ns, k, k) end end
 
 local function Report(name, fn)
   collectgarbage() collectgarbage()
@@ -120,6 +120,20 @@ Report("browse results, 500 items", function()
   W:Advance(3)
   W.Fire = fire
 end)
+if W.ns.OpenAHTab then   -- our tabs (since 2.0.0)
+  Direct("open our Shopping tab (one call)", (function() local done return function() if not done then done = true W.ns.OpenAHTab("shop") end end end)())
+  Report("shopping search, 2,000 results", function() W:Hardware(W.ns.SearchFor, { { t = "item" } }, "item") W:Advance(6) end)
+  assert(#W.ns.search.rows == 2000, "results: " .. #W.ns.search.rows)
+  Report("Shopping tab, idle 20 s", function() W:Advance(20) end)
+  for i = 1, 100 do W.bags[1 + math.floor(i / 20)] = W.bags[1 + math.floor(i / 20)] or {} W.bags[1 + math.floor(i / 20)][i % 20 + 1] = { id = 300 + i, count = 1 } end
+  W:Fire("BAG_UPDATE_DELAYED")
+  Direct("open our Selling tab (one call)", (function() local done return function() if not done then done = true W.ns.OpenAHTab("sell") end end end)())
+  Report("Selling tab, 100 bag items, 20 s", function() for _ = 1, 20 do W:Fire("BAG_UPDATE_DELAYED") W:Advance(1) end end)
+  Direct("open our Cancelling tab (one call)", (function() local done return function() if not done then done = true W.ns.OpenAHTab("cancel") end end end)())
+  Report("checking 24 auctions one by one", function() W:Hardware(W.ns.CheckUndercuts) W:Advance(25) end)
+  W.ns.CloseAHTab()
+  W:Check()
+end
 local tip = W.G.GameTooltip
 Direct("tooltip, item with history", function() for i = 1, 100 do tip:SetOwner(W.UIParent) tip:SetItemByID(i * 3) end end)
 print("   (that is 100 tooltips per call)")

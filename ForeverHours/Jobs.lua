@@ -50,8 +50,13 @@ local function Resume(job)
   end
 end
 
+-- A window was just redrawn: that's enough work for this frame, jobs carry on in the next one.
+local resting = false
+function ns.RestJobs() resting = true end
+
 -- One frame's worth of work. Jobs take turns at going first.
 function ns.RunJobs()
+  if resting then resting = false return end
   deadline = clock() + ns.FRAME_MS
   for _ = 1, #jobs do
     local job = jobs[1]

@@ -18,9 +18,18 @@ local rows = {}
 local function Rows(ctx)
   local hiddenCount
   rows, hiddenCount = ns.SellItems(f.filter:GetText(), showHidden)
+  local st, cold = ns.Store(), {}
   for _, b in ipairs(rows) do
-    b.price, b.why = ns.SuggestPrice(b.id, ctx)
-    b.total = b.price and b.price * b.count or nil
+    if st:HasStats(b.id, ctx.now) then
+      b.price = ns.SuggestPrice(b.id, ctx)
+      b.total = b.price and b.price * b.count or nil
+    else cold[#cold + 1] = b.id end
+  end
+  if #cold > 0 and not ns.JobRunning("bagprices") then   -- work these out in small steps, then fill them in
+    ns.Job("bagprices", function(pause)
+      for _, id in ipairs(cold) do pause() st:Stats(id, ctx.now) end
+      ns.Changed("bags")
+    end)
   end
   f.hiddenBox.label:SetText(hiddenCount > 0 and ("Show hidden (%d)"):format(hiddenCount) or "Show hidden")
   return rows

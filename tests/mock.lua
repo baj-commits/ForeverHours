@@ -620,7 +620,14 @@ local function BuildAuctionHouse(W)
   function C.GetOwnedAuctionInfo(i) return (AH.owned or {})[i] end
   function C.GetOwnedAuctions() return AH.owned or {} end
   function C.HasFullOwnedAuctionResults() return true end
-  local function ByID(id) for i, l in ipairs(AH.listings) do if l.auctionID == id then return l, i end end end
+  local function ByID(id)   -- ids only go up, so the list is in order of id
+    local lo, hi = 1, #AH.listings
+    while lo <= hi do
+      local mid = floor((lo + hi) / 2)
+      local l = AH.listings[mid]
+      if l.auctionID == id then return l, mid elseif l.auctionID < id then lo = mid + 1 else hi = mid - 1 end
+    end
+  end
   function C.CanCancelAuction(id) local l = ByID(id) return l ~= nil and l.mine == true and not l.sold end
   function C.GetCancelCost(id) local l = ByID(id) return l and l.bidder and floor(l.price * l.qty * 0.05) or 0 end
   C.CancelAuction = Restricted("CancelAuction", function(id)

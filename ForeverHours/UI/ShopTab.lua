@@ -11,7 +11,7 @@ local listings, choice = {}, nil   -- its listings, and the chosen one (gear)
 local filters = {}          -- the filter box: same fields as a list entry
 local guard = K.Guard()
 
-local page = { depends = { lists = true, watch = true, results = true, buy = true, prices = true, settings = true, house = true } }
+local page = { depends = { lists = true, watch = true, results = true, judged = true, buy = true, prices = true, settings = true, house = true } }
 local f = {}                -- the page's controls
 
 local function Entries() return ns.ListItems(listIndex) end
@@ -490,8 +490,7 @@ function page:refresh(what)
   f.searchList:SetKind(S.running and "danger" or "main")
   if picked and S.byKey[picked.key] ~= picked then picked = nil end   -- a new search replaced it
   if (what.prices or what.settings or what.house) and not S.running then
-    local ctx = ns.Context()
-    for i, r in ipairs(S.rows) do if r == picked or i <= 60 then ns.Judge(r, ctx) end end
+    ns.Rejudge()
   end
   f.results:SetRows(S.rows, true)
   if what.results or what.open then

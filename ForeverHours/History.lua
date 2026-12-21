@@ -423,6 +423,13 @@ end
 -- Statistics for one item.
 -- { base (usual lowest price), usual (usual market value), min, mkt, qty, lastTs, turn, nobs, days,
 --   hours = {[0..23] = % of base} }  Hours are UTC hours of the day.
+-- Are this item's statistics worked out already?
+function Store:HasStats(id, now)
+  local s = self.stats[id]
+  if s and now - s.at < 3600 then return true end
+  return self.house.mixed and self.house.mixed[id] or not self.house.items[id] and not self.cache[id]   -- there are none
+end
+
 function Store:Stats(id, now)
   local s = self.stats[id]
   if s and now - s.at < 3600 then return s end

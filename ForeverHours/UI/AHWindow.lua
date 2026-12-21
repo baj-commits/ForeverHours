@@ -45,9 +45,12 @@ function ns.CloseAHTab()
 end
 
 local waiting = {}
-local function Refresh(what)
+function ns.RefreshAHTab(what)
   local page = current and pages[current]
-  if page and panel:IsVisible() then page.refresh(page, what or {}) end
+  if page and panel:IsVisible() then
+    ns.RestJobs()
+    page.refresh(page, what or {})
+  end
 end
 -- All changes within a moment lead to one refresh.
 local function RefreshSoon(what)
@@ -55,7 +58,7 @@ local function RefreshSoon(what)
     C_Timer.After(0.1, function()
       local w = waiting
       waiting = {}
-      Refresh(w)
+      ns.RefreshAHTab(w)
     end)
   end
   waiting[what] = true
@@ -85,6 +88,7 @@ function ns.OpenAHTab(key)
   if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end   -- so it can be clicked to go back
   PaintTabs()
   if page.open then page.open(page) end
+  ns.RestJobs()
   page.refresh(page, { open = true })
 end
 

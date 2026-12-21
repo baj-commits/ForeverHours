@@ -246,6 +246,22 @@ function ns.Judge(row, ctx)
   row.normal = s and s.nobs >= ns.MIN_OBS_FOR_USUAL and ns.RefPrice(s) or nil
 end
 
+-- Prices changed: judge the results again, a few at a time.
+function ns.Rejudge()
+  if ns.JobRunning("judge") then search.again = true return end
+  ns.Job("judge", function(pause)
+    repeat
+      search.again = false
+      local rows, ctx = search.rows, ns.Context()
+      for i = 1, min(300, #rows) do
+        pause()
+        if rows[i] then ns.Judge(rows[i], ctx) end
+      end
+    until not search.again
+    ns.Changed("judged")
+  end)
+end
+
 local function ReadPages(pause)
   while search.pages and search.pages[1] do
     local page = table.remove(search.pages, 1)
