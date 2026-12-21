@@ -16,8 +16,9 @@ Everything in the beta, plus crafting and a first screen that tells you what to 
 - Our four auction house tabs now sit inside Blizzard's own window and look like the rest of it: its stone, buttons, lists, coins and tabs. Its title, portrait, close button and your gold stay where they are.
 - Our own window (`/fh`) keeps its dark look, and no longer opens by itself with the auction house. That includes players who had it on before, because it used to be the standard. To get it back: **Open our window automatically** on the ForeverHours tab.
 - The button that hung under the auction house window is gone. The ForeverHours tab has the scan and a button for our window; `/fh` and the minimap icon still work.
-- Less empty space. Our window shows 8 rows instead of 7, and a short list is followed by a small price chart with the best hours and normal price of one or two items, never one giant chart. **Right now** adds more items (up to 6) when some kinds of advice have nothing to offer. **Cancelling** shows the same for the auction you click.
-
+- Less empty space. Our window shows 8 rows instead of 7, and a short list is followed by a small price chart with the best hours and normal price of one or two items, never one giant chart.
+- **Right now** adds more items (up to 6) when some kinds of advice have nothing to offer.
+- **Cancelling** shows the price history, normal price and best hours of the auction you click, and how many are listed ahead of it.
 - **Find** in our window now searches on our Shopping tab, where you can buy straight away.
 
 **Fixed since the beta**
