@@ -17,7 +17,7 @@ end
 
 local function SetState(state, label, total)
   scan.state, scan.label, scan.total, scan.done = state, label, total or 0, 0
-  if ns.OnScanState then ns.OnScanState() end
+  ns.Emit("scan")
 end
 
 -- Sorted cheapest first, listings at the same price added together.

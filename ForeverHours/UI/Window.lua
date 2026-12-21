@@ -107,7 +107,7 @@ local function UpdateBar()
   if (ns.ahOpen or false) ~= snipeBtn:IsEnabled() then snipeBtn:SetEnabled(ns.ahOpen or false) end
   Set(frame.snipeInfo, sn.active and (DIM .. (sn.status or ("searching: " .. (sn.current or "..."))) .. "|r") or "")
 end
-ns.OnScanState = UpdateBar
+ns.On("scan", UpdateBar)
 
 -- The rows on screen, from the current list.
 local function PaintRows(now)
@@ -197,12 +197,12 @@ function ns.RefreshSoon()
 end
 
 -- Something changed: refresh only if the open tab is made from it.
-function ns.OnChanged(...)
+ns.On("changed", function(...)
   local depends = DEPENDS[active or "help"]
   for i = 1, select("#", ...) do
     if depends[select(i, ...)] then return ns.RefreshSoon() end
   end
-end
+end)
 
 local function Build()
   frame = CreateFrame("Frame", "ForeverHoursFrame", UIParent)
@@ -351,9 +351,16 @@ end
 -------------------------------------------------------------------- the auction house opening and closing
 function ns.OnAHShow()
   ns.AttachToAH()
+  ns.AttachTabs()
+  if ns.Setting("autoScan") then
+    C_Timer.After(1, function() if ns.ahOpen and ns.scan.state == "idle" and ns.ScanCooldown() <= 0 then ns.StartScan() end end)
+  end
   if ns.Setting("openWithAH") then ns.Show() else ns.Refresh() end
 end
-function ns.OnAHClosed() ns.Refresh() end
+function ns.OnAHClosed()
+  ns.CloseAHTab()
+  ns.Refresh()
+end
 function ns.OnLogin() ns.UpdateMinimapButton() end
 
 -- Item names arriving from the server: only matters if a row on screen is waiting for one.

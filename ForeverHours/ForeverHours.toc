@@ -21,6 +21,10 @@ Items.lua
 Market.lua
 Scan.lua
 Sniper.lua
+Requests.lua
+Shop.lua
+Sell.lua
+Cancel.lua
 UI\Format.lua
 UI\Controls.lua
 UI\Rows.lua
@@ -28,5 +32,11 @@ UI\Window.lua
 UI\Tooltip.lua
 UI\SellHelper.lua
 UI\Minimap.lua
+UI\Detail.lua
+UI\AHWindow.lua
+UI\ShopTab.lua
+UI\SellTab.lua
+UI\CancelTab.lua
+UI\HomeTab.lua
 UI\Slash.lua
 Events.lua

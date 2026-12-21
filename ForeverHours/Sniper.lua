@@ -56,7 +56,7 @@ local function SniperStop(why)
     sn.active = false
     if why then Print("sniper stopped: " .. why) end
   end
-  if ns.OnScanState then ns.OnScanState() end
+  ns.Emit("scan")
 end
 ns.SniperStop = SniperStop
 
@@ -66,6 +66,8 @@ local function SniperStep(gen)
   if not ns.ahOpen then SniperStop("auction house closed.") return end
   -- don't fight the player's own searches, and respect the AH's message throttle
   local busy = (Now() - (ns.lastManualSearch or 0) < 20) or ns.scan.state ~= "idle"
+  -- its results would push yours off our own auction tabs
+  if ns.ahTab and ns.ahTab ~= "home" then busy = true end
   -- only search while the AH shows its normal browse list (not while you're in an item, buying or selling)
   local ah = AuctionHouseFrame
   if not busy and ah and ah.GetDisplayMode and AuctionHouseFrameDisplayMode then
@@ -137,7 +139,7 @@ function ns.ToggleSniper()
   sn.gen = (sn.gen or 0) + 1
   Print("sniper on: it searches your starred items first, then valuable ones, one every 3 s. "
     .. "Your AH list will change as it searches; it pauses while you use the AH. New deals beep.")
-  if ns.OnScanState then ns.OnScanState() end
+  ns.Emit("scan")
   SniperStep(sn.gen)
 end
 

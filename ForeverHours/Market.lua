@@ -109,7 +109,7 @@ local function ApplyListings(key, others, mineList, now, full)
   else
     ns.deals[key] = nil   -- nothing left to buy
   end
-  if ns.OnListingsUpdated then ns.OnListingsUpdated(key) end
+  ns.Emit("listings", key)
   ns.Changed("prices", "deals", "mine")
 end
 
@@ -167,10 +167,14 @@ end
 
 -------------------------------------------------------------------- your own auctions
 function ns.OnOwnedAuctions()
+  ns.owned = {}
   ns.mine = ns.ReadOwnedAuctions(C_AuctionHouse, function(a)
     ns.LearnSuffix(a.itemLink, a.itemKey, true)
     local key = a.itemKey and ns.KeyFromItemKey(a.itemKey)
     if type(key) ~= "string" then key = a.itemLink and ns.KeyFromLink(a.itemLink) or key end
+    ns.LearnName(key, a.itemLink)
+    ns.owned[#ns.owned + 1] = { id = a.auctionID, key = key, itemKey = a.itemKey, link = a.itemLink, unit = a.buyoutAmount, qty = a.quantity,
+      left = a.timeLeftSeconds, bidder = a.bidder }
     return key
   end, Enum.AuctionStatus and Enum.AuctionStatus.Active)
   ns.mineTs = Now()
@@ -184,6 +188,7 @@ function ns.SearchAH(key)
   local name = id and C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)
   if not name then ns.Print("item not loaded yet, try again in a second.") return end
   if not ns.ahOpen then ns.Print("open the auction house to search for " .. name .. ".") return end
+  if ns.ahTab == "shop" and ns.SearchFor({ { k = key } }, name) then return end   -- our own Shopping tab is open
   local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
   local ok = bar and pcall(function()
     if AuctionHouseFrame.SetDisplayMode and AuctionHouseFrameDisplayMode then

@@ -19,11 +19,11 @@ local function AHButton()
     ahButton.icon:SetTexture(ns.ICON)
     ahButton.label:SetPoint("LEFT", 28, 0)
     ahButton:SetScript("OnClick", function() ns.Toggle() end)
-    ahButton:SetText(T.NAME)
+    ahButton:SetText("Main window")
     C_Timer.NewTicker(1, function()
       if not ahButton:IsShown() then return end
       local cd = ns.ScanCooldown()
-      ahButton:SetText(T.NAME .. "  " .. (cd > 0 and format("%sscan %d:%02d|r", DIM, floor(cd / 60), cd % 60) or (GOOD .. "scan ready|r")))
+      ahButton:SetText("Main window  " .. (cd > 0 and format("%sscan %d:%02d|r", DIM, floor(cd / 60), cd % 60) or (GOOD .. "scan ready|r")))
     end)
   end
 end
@@ -35,11 +35,11 @@ local helpers = {}
 local function SellHelper(sellFrame)
   if not sellFrame or helpers[sellFrame] then return end
   local p = K.Box(sellFrame, "window")
-  p:SetSize(260, 52)
-  p:SetPoint("TOPLEFT", sellFrame, "BOTTOMLEFT", 0, -4)
+  p:SetSize(341, 52)
+  p:SetPoint("BOTTOMLEFT", sellFrame, "BOTTOMLEFT", 11, 10)   -- the empty space under Blizzard's Post button
   p.icon = p:CreateTexture(nil, "ARTWORK") p.icon:SetSize(18, 18) p.icon:SetPoint("TOPLEFT", 6, -6) p.icon:SetTexture(ns.ICON)
-  p.t1 = K.Line(p, "small") p.t1:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 6, -1) p.t1:SetWidth(170)
-  p.t2 = K.Line(p, "tiny", "muted") p.t2:SetPoint("TOPLEFT", p.t1, "BOTTOMLEFT", 0, -4) p.t2:SetWidth(230)
+  p.t1 = K.Line(p, "small") p.t1:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 6, -1) p.t1:SetWidth(248)
+  p.t2 = K.Line(p, "tiny", "muted") p.t2:SetPoint("TOPLEFT", p.t1, "BOTTOMLEFT", 0, -4) p.t2:SetWidth(304)
   p.use = K.Button(p, 54, "Use", "main")
   p.use:SetPoint("TOPRIGHT", -6, -6)
   p.use:SetScript("OnClick", function()
@@ -96,11 +96,11 @@ local function SellHelper(sellFrame)
 end
 
 -- Fresh listings for an item arrived (you clicked into it, or the sell window loaded them): update.
-function ns.OnListingsUpdated(key)
+ns.On("listings", function(key)
   for _, p in pairs(helpers) do
     if p:IsShown() and ns.Canon(p.key) == key and p.Update then pcall(p.Update, p.frame, p.loc) end
   end
-end
+end)
 
 function ns.AttachToAH()
   AHButton()

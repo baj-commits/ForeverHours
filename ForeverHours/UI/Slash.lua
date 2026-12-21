@@ -8,7 +8,7 @@ BINDING_HEADER_FOREVERHOURS = "ForeverHours"
 BINDING_NAME_FOREVERHOURS_SNIPERSTEP = "Next sniper search (one item per press)"
 BINDING_NAME_FOREVERHOURS_TOGGLE = "Open / close ForeverHours"
 
-local function ParseMoney(str)
+function ns.ParseMoney(str)
   local total, found = 0, false
   for ns_, u in str:lower():gmatch("(%d+%.?%d*)%s*([gsc]?)") do
     found = true
@@ -17,6 +17,8 @@ local function ParseMoney(str)
   end
   return found and total or nil
 end
+
+local ParseMoney = ns.ParseMoney
 
 local HELP = {
   ns.Theme.Color("muted", "ForeverHours, created by Baj"),
@@ -30,6 +32,7 @@ local HELP_ALL = {
   "/fh flip N - flips need an N% swing      /fh fee N or auto - AH fee (auto: 5%, Blackwater 15%)",
   "/fh min 10s - ignore cheaper items       /fh hours N - shopping list looks N hours ahead",
   "/fh sound, /fh tooltip, /fh autoopen, /fh dock, /fh minimap - turn each on or off",
+  "/fh tabs - show or hide our tabs on the auction house",
   "/fh auctionator - use Auctionator's prices for items without enough history (on by default)",
   "/fh house normal/pvp/rp/rppvp/hardcore/auto - correct the detected ruleset",
   "Key binding (Keybindings > AddOns): ForeverHours - next sniper search, one item per press",
@@ -53,15 +56,11 @@ SlashCmdList.FOREVERHOURS = function(msg)
   elseif cmd == "house" then
     local map = { normal = "Normal", pve = "Normal", pvp = "PvP", rp = "RP", rppvp = "RP-PvP", ["rp-pvp"] = "RP-PvP",
                   hardcore = "Hardcore", hc = "Hardcore" }
-    if map[arg] then
-      ForeverHoursDB.rulesOverride[ns.CharKey()] = map[arg]
-    elseif arg == "auto" then
-      ForeverHoursDB.rulesOverride[ns.CharKey()] = nil
+    if map[arg] then ns.SetRules(map[arg])
+    elseif arg == "auto" then ns.SetRules(nil)
     else
       ns.Print("usage: /fh house normal, pvp, rp, rppvp, hardcore, or auto (detect from your character)")
     end
-    ns.Detect()
-    ns.Store()
     ns.Print("auction house: " .. ns.HouseName() .. (ns.rulesOverridden and " (set by you)" or " (detected)") .. ".")
   elseif cmd == "advanced" then
     S.advanced = not ns.Setting("advanced")
@@ -86,19 +85,17 @@ SlashCmdList.FOREVERHOURS = function(msg)
       .. ((S.auctionator and not found) and " (Auctionator isn't loaded.)" or ""))
   elseif cmd == "tooltip" then S.tooltip = not ns.Setting("tooltip") ns.Print("tooltip lines " .. (S.tooltip and "on" or "off") .. ".")
   elseif cmd == "minimap" then
-    ForeverHoursDB.minimap = ForeverHoursDB.minimap or { angle = 200 }
-    ForeverHoursDB.minimap.hide = not ForeverHoursDB.minimap.hide
-    ns.UpdateMinimapButton()
+    ns.SetMinimapShown(ForeverHoursDB.minimap and ForeverHoursDB.minimap.hide)
     ns.Print("minimap button " .. (ForeverHoursDB.minimap.hide and "hidden" or "shown") .. ".")
   elseif cmd == "dock" then S.dock = not ns.Setting("dock") ns.Print("dock beside the AH: " .. (S.dock and "on" or "off") .. ".")
   elseif cmd == "autoopen" then S.openWithAH = not ns.Setting("openWithAH") ns.Print("open with the AH: " .. (S.openWithAH and "on" or "off") .. ".")
+  elseif cmd == "tabs" then
+    local on = not (ns.Setting("tabShop") and ns.Setting("tabSell") and ns.Setting("tabCancel") and ns.Setting("tabHome"))
+    S.tabShop, S.tabSell, S.tabCancel, S.tabHome = on, on, on, on
+    ns.Print("our tabs on the auction house: " .. (on and "shown" or "hidden") .. ".")
   elseif cmd == "reset" then
     if arg == "yes" then
-      ns.CancelJob("scan") ns.CancelJob("browse")
-      ns.scan.state = "idle"
-      ForeverHoursDB.houses[ns.HouseKey()] = {}
-      ns.ResetStore()
-      ns.Print("price history for " .. ns.HouseName() .. " deleted.")
+      ns.ForgetHouse()
     else
       ns.Print("this deletes all price history for " .. ns.HouseName() .. ". Type " .. ns.Theme.Color("warn", "/fh reset yes") .. " to confirm.")
     end

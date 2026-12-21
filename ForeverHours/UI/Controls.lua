@@ -123,7 +123,11 @@ function K.Button(parent, width, text, kind)
   b.label = K.Line(b, "normal", "text", "CENTER")
   b.label:SetPoint("LEFT", 6, 0)
   b.label:SetPoint("RIGHT", -6, 0)
-  function b:SetText(t) if self.said ~= t then self.said = t self.label:SetText(t) end end
+  function b:SetText(t)
+    self.said = t
+    if self.kind == "main" or self.kind == "danger" then t = T.Plain(t) end   -- coloured coins can't be read on a bright button
+    if self.shows ~= t then self.shows = t self.label:SetText(t) end
+  end
   function b:GetText() return self.said end
   function b:Look()
     local on, k = self:IsEnabled(), self.kind
@@ -134,11 +138,11 @@ function K.Button(parent, width, text, kind)
     else K.Paint(self.bg, on and "hover" or "panel") end
     K.TextColor(self.label, not on and "faint" or (k == "main" or k == "danger") and "onAccent" or "text")
   end
-  function b:SetKind(k) if self.kind ~= k then self.kind = k self:Look() end end
+  function b:SetKind(k) if self.kind ~= k then self.kind = k self:SetText(self.said) self:Look() end end
   b:SetScript("OnEnable", b.Look)
   b:SetScript("OnDisable", b.Look)
-  b:SetText(text or "")
   b.kind = kind
+  b:SetText(text or "")
   b:Look()
   return b
 end
@@ -271,7 +275,7 @@ function K.Check(parent, text, get, set)
   b.label = K.Line(b, "normal", "text")
   b.label:SetPoint("LEFT", b.box, "RIGHT", 7, 0)
   b.label:SetText(text)
-  b:SetWidth(floor(b.label:GetStringWidth()) + 24)
+  b:SetWidth(floor(b.label:GetStringWidth() + 0.99) + 22)
   function b:Update() self.mark:SetShown(get() and true or false) end
   b:SetScript("OnClick", function(self) set(not get()) self:Update() end)
   b:SetScript("OnEnter", function(self) self.box.border:Color("accent") end)

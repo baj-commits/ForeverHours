@@ -53,6 +53,9 @@ end
 -- Text in a colour: T.Color("good", "Buy now")
 function T.Color(name, text) return "|cff" .. T.colors[name] .. text .. "|r" end
 
+-- Text without its colours, as typed into a field.
+function T.Plain(text) return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
 -- Part way from one colour to another (t from 0 to 1).
 function T.Mix(a, b, t)
   local r1, g1, b1 = T.RGB(a)

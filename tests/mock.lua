@@ -719,6 +719,8 @@ local function BuildAuctionHouse(W)
   function C.ConfirmCommoditiesPurchase(id, qty)
     AH.confirmed = (AH.confirmed or 0) + 1
     if not W.hardware then W.violations[#W.violations + 1] = "ConfirmCommoditiesPurchase without a click" end
+    AH.calls = AH.calls or {}
+    AH.calls[#AH.calls + 1] = { name = "ConfirmCommoditiesPurchase", args = { id, qty }, at = W.now }
     W.clickCalls = W.clickCalls + 1
     if W.clickCalls > 1 then W.violations[#W.violations + 1] = "ConfirmCommoditiesPurchase: more than one from one click" end
     assert(AH.quote and AH.quote.id == id and AH.quote.qty == qty, "confirming a purchase that wasn't quoted")
@@ -931,6 +933,11 @@ function Mock.new(opts)
   G.Enum = {}
   for k, v in pairs(W.api.enums) do G.Enum[k] = v end
   G.Enum.GameRule = { HardcoreRuleset = 10, PvPRuleset = 213, RPRuleset = 214 }
+  G.PanelTemplates_SetTab = function(f, id) f.selectedTab = id for i, t in ipairs(f.Tabs or {}) do if i == id then G.PanelTemplates_SelectTab(t) else G.PanelTemplates_DeselectTab(t) end end end
+  G.PanelTemplates_SelectTab = function(t) t:Disable() end
+  G.PanelTemplates_DeselectTab = function(t) t:Enable() end
+  G.StaticPopup_Hide = function(n) W.popupsHidden = (W.popupsHidden or 0) + 1 assert(type(n) == "string") end
+  for q, n in ipairs({ "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }) do G["ITEM_QUALITY" .. (q - 1) .. "_DESC"] = n end
   G.ERR_AUCTION_STARTED = "Auction created."
 
   -- items
@@ -959,6 +966,9 @@ function Mock.new(opts)
       i.icon or 134400, i.vendor or 0, i.class or 7, i.subclass or 0, 0, 0, nil, false
   end
   function I.GetItemInfoInstant(x) local i = ItemOf(x) if i then return i.id, "type", "subtype", i.equipLoc or "", i.icon or 134400, i.class or 7, i.subclass or 0 end end
+  local CLASS = { [0] = "Consumable", "Container", "Weapon", nil, "Armor", "Reagent", "Projectile", "Tradeskill", nil, "Recipe", nil, "Quiver", "Quest", nil, nil, "Miscellaneous" }
+  function I.GetItemClassInfo(c) return CLASS[c] end
+  function I.GetItemSubClassInfo(c, s) return CLASS[c] and s < 8 and CLASS[c] .. " type " .. s or "" end
   function I.GetItemIconByID(x) local i = ItemOf(x) return i and (i.icon or 134400) end
   function I.GetItemQualityByID(x) local i = ItemOf(x) return i and i.quality end
   function I.GetItemNameByID(x) local i = ItemOf(x) if i and not i.unloaded then return W:ItemNameOf(x) end end
@@ -1142,6 +1152,13 @@ function Mock.new(opts)
     local function walk(f, alpha)
       if not f.__shown then return end
       alpha = alpha * (f.__alpha or 1)
+      if f.__type == "EditBox" and f.__text ~= "" then   -- what's typed in it
+        local l, b, r, t = W:Rect(f)
+        if l then
+          out[#out + 1] = { f = f, l = l + 6, b = b, r = r - 6, t = t, alpha = alpha, serial = f.__serial,
+            order = STRATA[f:GetFrameStrata()] * 1e8 + f:GetFrameLevel() * 1e5 + 4e3 }
+        end
+      end
       if f.__children then
         for _, c in ipairs(f.__children) do walk(c, alpha) end
       elseif f.__layer ~= "HIGHLIGHT" then

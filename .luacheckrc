@@ -4,6 +4,7 @@ max_line_length = 160
 exclude_files = { "tests/forever_api.lua", "tests/fixture_1_2_3.lua" }
 
 files["ForeverHours"] = {
+  ignore = { "212/self" },   -- methods that don't need themselves
   globals = {
     "ForeverHoursDB", "ForeverHours_OnCompartmentClick", "ForeverHours_SniperStepKey", "SlashCmdList",
     "SLASH_FOREVERHOURS1", "SLASH_FOREVERHOURS2", "BINDING_HEADER_FOREVERHOURS",
@@ -14,7 +15,7 @@ files["ForeverHours"] = {
     "C_GameRules", "C_Item", "C_Map", "C_Timer", "ChatEdit_InsertLink", "ChatFrameUtil", "CreateFrame", "Enum",
     "GameTooltip", "GetCVar", "GetCurrentRegion", "GetCursorPosition", "GetMinimapShape", "GetPhysicalScreenSize", "GetMinimapZoneText", "GetRealmName",
     "GetServerTime", "GetSubZoneText", "GetTime", "GetTimePreciseSec", "GetZoneText", "ITEM_QUALITY_COLORS", "IsAltKeyDown", "IsModifiedClick",
-    "ItemLocation", "Minimap", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "PlaySound", "SOUNDKIT", "STANDARD_TEXT_FONT", "TooltipDataProcessor",
+    "ItemLocation", "GetMoney", "StaticPopup_Hide", "PanelTemplates_DeselectTab", "PanelTemplates_SelectTab", "AuctionHouseFrameTab", "Minimap", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "PlaySound", "SOUNDKIT", "STANDARD_TEXT_FONT", "TooltipDataProcessor",
     "UIParent", "UISpecialFrames", "UnitExists", "UnitFactionGroup", "UnitFullName", "UnitName", "date", "debugprofilestop",
     "hooksecurefunc", "time", "tinsert", "geterrorhandler",
   },

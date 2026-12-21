@@ -29,6 +29,12 @@ ns.DEFAULTS = {
   dock = true,
   advanced = false,   -- show the Flip tab and the settings in Help
   auctionator = true, -- use Auctionator's saved prices for items ForeverHours hasn't seen enough
+  undercutMode = "step",  -- "step" (one copper), "percent", "fixed" or "match"
+  undercutPct = 5, undercutFixed = 100,
+  duration = false,   -- posting time on the Selling tab: 1, 2 or 3; false = as in Blizzard's window
+  sellNext = true,    -- after posting, pick the next item
+  autoScan = false,   -- start a full scan when the auction house opens, if one is allowed
+  tabShop = true, tabSell = true, tabCancel = true, tabHome = true,   -- our tabs on the auction house
 }
 
 function ns.Setting(k)
@@ -37,17 +43,28 @@ function ns.Setting(k)
   return v
 end
 
+-------------------------------------------------------------------- telling each other
+-- ns.On("listings", fn) runs fn whenever ns.Emit("listings", ...) is called.
+local listeners = {}
+function ns.On(what, fn)
+  listeners[what] = listeners[what] or {}
+  table.insert(listeners[what], fn)
+end
+function ns.Emit(what, ...)
+  for _, fn in ipairs(listeners[what] or {}) do fn(...) end
+end
+
 -------------------------------------------------------------------- what changed
 -- Every list on screen says which of these it depends on, and is only rebuilt when one of them changed:
 --   prices (browsing, item searches), scan (a full scan finished), deals, bags, mine (your auctions),
---   watch (stars), settings, house
+--   watch (stars), settings, house; and on the auction tabs: lists, results, buy, sell
 ns.versions = {}
 function ns.Changed(...)
   for i = 1, select("#", ...) do
     local what = select(i, ...)
     ns.versions[what] = (ns.versions[what] or 0) + 1
   end
-  if ns.OnChanged then ns.OnChanged(...) end
+  ns.Emit("changed", ...)
 end
 
 -------------------------------------------------------------------- which auction house
@@ -136,7 +153,7 @@ end
 local store, storeKey
 
 local function ForgetSession()
-  ns.live, ns.ladder, ns.ladderAt, ns.deals, ns.mine = {}, {}, {}, {}, {}
+  ns.live, ns.ladder, ns.ladderAt, ns.deals, ns.mine, ns.owned = {}, {}, {}, {}, {}, {}
   ns.farmList, ns.flipList = nil, nil
   ns.ForgetTrimmed()
 end
@@ -166,6 +183,15 @@ function ns.ResetStore()
   store, storeKey = nil, nil
   ForgetSession()
   ns.Changed("house")
+end
+
+-- Delete everything learned about the current auction house (the player asked twice).
+function ns.ForgetHouse()
+  ns.CancelJob("scan") ns.CancelJob("browse")
+  ns.scan.state = "idle"
+  ForeverHoursDB.houses[ns.HouseKey()] = {}
+  ns.ResetStore()
+  ns.Print("price history for " .. ns.HouseName() .. " deleted.")
 end
 
 -- Drop old data from every saved auction house, once per session, a little at a time.
@@ -243,7 +269,7 @@ function ns.BackgroundList(kind)
       list.key = key
       if st == store then
         ns[B.field] = list
-        if ns.OnChanged then ns.OnChanged(kind) end
+        ns.Emit("changed", kind)
       end
     end)
   end
@@ -325,6 +351,13 @@ function ns.PriceStep()
   return C_AuctionHouse and ns.Ask(C_AuctionHouse.SupportsCopperValues) == false and 100 or 1
 end
 
+function ns.UndercutRule()
+  local mode = ns.Setting("undercutMode")
+  if mode == "percent" then return { mode = mode, value = ns.Setting("undercutPct") }
+  elseif mode == "fixed" then return { mode = mode, value = ns.Setting("undercutFixed") } end
+  return { mode = mode }
+end
+
 function ns.Context(sum)
   local st = ns.Store()
   sum = sum or st:Summary(Now())
@@ -334,6 +367,7 @@ function ns.Context(sum)
     dealPct = ns.Setting("dealPct"), flipPct = ns.Setting("flipPct"), cutPct = ns.CutPct(),
     minPrice = ns.Setting("minPrice"), minTurn = ns.Setting("minTurn"), live = ns.live,
     hasTurnover = sum.turnReady, deposit = ns.Deposit, ladder = ladderProxy, isGatherable = ns.IsGatherable,
+    undercut = ns.UndercutRule(),
     external = ns.ExternalPrice, step = ns.PriceStep(), ladderAt = ns.ladderAt, scannedAt = scans[#scans],
   }
 end
@@ -347,12 +381,13 @@ function ns.ToggleWatch(id)
 end
 
 -------------------------------------------------------------------- saved data
-ns.DB_VERSION = 4
+ns.DB_VERSION = 5
 
 -- Upgrade saved data from any earlier version, one step at a time.
 function ns.OpenDB(db)
   db = db or {}
-  for _, k in ipairs({ "houses", "settings", "watch", "alts", "rulesOverride", "suffixes", "depositRate" }) do db[k] = db[k] or {} end
+  for _, k in ipairs({ "houses", "settings", "watch", "alts", "rulesOverride", "suffixes", "depositRate",
+    "lists", "columns", "hidden" }) do db[k] = db[k] or {} end
   local v = db.version or 2
   if v < 3 then v = 3 end   -- 1.2.2: records gain a 9th field (read either way)
   if v < 4 then
@@ -378,6 +413,10 @@ function ns.OpenDB(db)
     end
     v = 4
   end
+  if v < 5 then v = 5 end   -- 2.0.0: lists, columns, hidden items (all start empty)
+  -- the first list is the starred items; its exact items are db.watch
+  if not db.lists[1] then db.lists[1] = { name = "Starred items", items = {} } end
+  for _, list in ipairs(db.lists) do list.items = list.items or {} end
   db.version = max(v, db.version or 0)
   return db
 end

@@ -71,6 +71,10 @@ function On.AUCTION_HOUSE_CLOSED()
   ns.ahOpen = false
   ns.SniperStop()
   ns.ScanAHClosed()
+  ns.StopSearch()
+  ns.StopCheck()
+  ns.DropRequests()
+  ns.ResetBuy()
   ns.CleanLadders()
   ns.SaveStore()
   -- back to your own faction's prices once you walk away from Blackwater
@@ -83,8 +87,30 @@ function On.COMMODITY_SEARCH_RESULTS_UPDATED(itemID) ns.OnCommodityResults(itemI
 function On.ITEM_SEARCH_RESULTS_UPDATED(itemKey) ns.OnItemResults(itemKey) end
 function On.COMMODITY_SEARCH_RESULTS_ADDED(itemID) ns.OnCommodityResults(itemID) end   -- more rows of the same
 function On.ITEM_SEARCH_RESULTS_ADDED(itemKey) ns.OnItemResults(itemKey) end
-function On.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED() ns.OnBrowseResults() end
-function On.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added) ns.OnBrowseResults(added) end
+function On.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED()
+  ns.OnBrowseResults()
+  ns.ShopBrowse(C_AuctionHouse.GetBrowseResults() or {})
+end
+function On.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added)
+  ns.OnBrowseResults(added)
+  ns.ShopBrowse(added or {})
+end
+function On.AUCTION_HOUSE_BROWSE_FAILURE() ns.ShopBrowseFailed() end
+function On.ITEM_KEY_ITEM_INFO_RECEIVED(itemID) ns.OnItemKeyInfo(itemID) end
+function On.COMMODITY_PRICE_UPDATED(unit, total) ns.OnPriceQuoted(unit, total) end
+function On.COMMODITY_PRICE_UNAVAILABLE() ns.OnPriceUnavailable() end
+function On.COMMODITY_PURCHASE_SUCCEEDED() ns.OnCommodityBought() end
+function On.COMMODITY_PURCHASE_FAILED() ns.OnBuyFailed() end
+function On.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID) ns.OnItemBought(auctionID) end
+function On.AUCTION_HOUSE_AUCTION_CREATED() ns.OnAuctionCreated() end
+function On.AUCTION_CANCELED(auctionID) ns.OnAuctionCanceled(auctionID) end
+function On.AUCTION_HOUSE_POST_ERROR() ns.OnPostFailed() end
+function On.AUCTION_HOUSE_SHOW_ERROR()
+  -- the game doesn't say which request it refuses: each of these only reacts if it was waiting for one
+  ns.OnBuyFailed()
+  ns.OnPostFailed()
+  ns.OnCancelFailed()
+end
 function On.OWNED_AUCTIONS_UPDATED() ns.OnOwnedAuctions() end
 function On.BAG_UPDATE_DELAYED() ns.Changed("bags") end
 function On.ADDON_ACTION_BLOCKED(addon, what) if addon == ADDON then ns.OnBlocked(what) end end

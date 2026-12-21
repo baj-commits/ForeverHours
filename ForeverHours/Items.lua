@@ -160,6 +160,22 @@ function ns.VendorPrice(key)
   return (select(11, C_Item.GetItemInfo(id)))
 end
 
+-- The auction house's key for an item without a suffix or item level (anything sold by the stack).
+function ns.PlainKey(id) return C_AuctionHouse.MakeItemKey(id) end
+
+-- Is this sold by the stack, all listings in one pile? nil while the game hasn't loaded the item.
+local commodity = {}
+function ns.IsCommodity(itemKey)
+  local id = itemKey.itemID
+  if commodity[id] == nil then
+    local info = ns.Ask(C_AuctionHouse.GetItemKeyInfo, itemKey)
+    if info then commodity[id] = info.isCommodity or false end
+  end
+  return commodity[id]
+end
+
+function ns.QualityName(q) return _G["ITEM_QUALITY" .. q .. "_DESC"] or ("quality " .. q) end
+
 -------------------------------------------------------------------- bags
 local bagSlot = {}   -- key -> where one of them is
 

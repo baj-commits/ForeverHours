@@ -525,6 +525,27 @@ function Store:Stats(id, now)
   return s
 end
 
+-- The last 14 days on your clock: [0] = today, [1] = yesterday... of { low, mid, high } lowest prices.
+function Store:Days(id, now)
+  if self.house.mixed and self.house.mixed[id] then return {} end
+  local r = self:Peek(id)
+  if not r then return {} end
+  local today, lists, out = floor((now + ns.TzOffset(now)) / 86400), {}, {}
+  for hi, v in pairs(r.b) do
+    local ts = hi * 3600
+    local d = today - floor((ts + ns.TzOffset(ts)) / 86400)
+    if d >= 0 and d <= 13 then
+      lists[d] = lists[d] or {}
+      table.insert(lists[d], v)
+    end
+  end
+  for d, t in pairs(lists) do
+    local mid = floor(MedianF(t) + 0.5)
+    out[d] = { low = t[1], mid = mid, high = t[#t] }   -- MedianF sorted it
+  end
+  return out
+end
+
 function Store:AllStats(now)
   local out = {}
   for _, id in ipairs(self:Keys()) do
