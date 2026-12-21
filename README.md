@@ -1,6 +1,6 @@
 # ForeverHours — created by Baj
 
-**Current version: 1.2.3** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md) · [CurseForge](https://www.curseforge.com/wow/addons/foreverhours)
+**Current version: 1.3.0** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md) · [CurseForge](https://www.curseforge.com/wow/addons/foreverhours)
 
 Make gold on the **World of Warcraft: Forever** auction house. ForeverHours learns your auction house's prices while you play and tells you what to buy, what to sell, and when. Everything runs inside the game, with no apps or websites.
 
@@ -45,25 +45,26 @@ Make gold on the **World of Warcraft: Forever** auction house. ForeverHours lear
 - `/fh advanced` adds a **Flip** tab (buy at the cheap hour, resell at the pricey hour) and the settings. `/fh help all` lists every command.
 
 ## How it counts profit
-- It assumes you post a little under the cheapest listing, and never values items above recent prices, so falling markets don't look like bargains.
+- It assumes you post one copper under the cheapest listing (one silver where copper isn't allowed), the same price it suggests, and never values items above recent prices, so falling markets don't look like bargains.
 - It takes off the AH fee (5%, Blackwater 15%) and the deposits you'd lose reposting until an item sells.
 - It only counts as many units as the market buys in about two days, including cheap units you'd leave behind. Items that would take more than about 5 days to sell are left out.
+- My Bags counts only what the market takes in about 5 days at the auction price, and the rest at vendor price. "~" means the sales speed isn't known yet.
 - Items watched for hours without selling are marked "hardly sells" and never shown as deals.
-- Your own auctions are never counted as competition.
-- Random-suffix gear ("of the Eagle" vs "of the Monkey") is priced separately.
+- Your own auctions, and those of your other characters, are never counted as competition.
+- Random-suffix gear ("of the Eagle" vs "of the Monkey") is priced separately. The game shows suffixes in two different ways, so ForeverHours learns which belongs to which as you browse gear or put it in your bags.
 - Best hours come from full scans, are adjusted for price trends, and only count when the swing is bigger than normal price wobble. Items with few sightings say so.
 
 ## Good to know
 - Prices are what your scans saw, not promises. "Sells per day" counts listings that disappeared between scans, which includes cancelled and expired ones.
 - History is saved when you log out or `/reload`. The last 14 days are used, and items not seen for 21 days are forgotten. `/fh reset` forgets the current auction house.
-- The deposit is the game's own number where it gives one; otherwise it's estimated from the vendor price.
+- The deposit is the game's own number for items in your bags and for stackable goods, using the duration you last chose. For other gear it's estimated from the vendor price.
 - If Auctionator is installed, its latest prices fill in for items ForeverHours hasn't seen enough yet (seen in the last 3 days, not at Blackwater). Those rows say "Auctionator"; deals based on them need a bigger margin and buy one at most. `/fh auctionator` turns this off.
-- After a daylight-saving change, best hours can be an hour off for about two weeks.
 - Stars (your Shopping list) are shared by all your auction houses.
 - It also learns from full scans started by other addons, such as Auctionator.
 
 ## For developers
-- `ForeverHours/` is the addon. `tests/run.lua` has offline tests for the price maths (Lua 5.1 to 5.5): run `lua tests/run.lua ForeverHours/` from the repository root.
+- `ForeverHours/` is the addon. `lua tests/run.lua ForeverHours/` runs the offline tests (Lua 5.1 to 5.4): the price maths, and the whole addon inside a mock game client. `lua tests/perf.lua ForeverHours/` measures the work per frame.
+- [docs/PROGRESS.md](docs/PROGRESS.md) explains how the code is laid out. [docs/TESTING.md](docs/TESTING.md) is the in-game checklist.
 - Full version history: [CHANGELOG.md](CHANGELOG.md).
 
 ## License

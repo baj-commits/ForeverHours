@@ -28,3 +28,17 @@ jobs:
 
       - name: Run offline tests
         run: "lua${{ matrix.lua }} tests/run.lua ForeverHours/"
+
+  luacheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install luacheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua-check
+
+      - name: Run luacheck
+        run: luacheck ForeverHours tests

@@ -2,7 +2,7 @@
 ## Title: ForeverHours |cff8a93a3- Created by Baj|r
 ## Notes: Find auction house deals, see what your bags are worth, and learn the best hours to buy and sell on WoW Forever. Created by Baj.
 ## Author: Baj
-## Version: 1.2.3
+## Version: 1.3.0
 ## IconTexture: Interface\AddOns\ForeverHours\Media\ForeverHours
 ## SavedVariables: ForeverHoursDB
 ## OptionalDeps: Auctionator

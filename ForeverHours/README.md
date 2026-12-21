@@ -32,17 +32,17 @@ The bar under an item shows the next 24 hours: **blue = cheap, orange = pricey**
 `/fh advanced` adds a **Flip** tab (buy at the cheap hour, resell at the pricey hour) and shows the settings. `/fh help all` lists every command.
 
 ## How it counts profit
-- It assumes you post a little under the cheapest listing, and it never uses a price higher than recent prices, so falling markets don't look like bargains.
+- It assumes you post one copper under the cheapest listing (one silver where copper isn't allowed), and it never uses a price higher than recent prices, so falling markets don't look like bargains.
 - It takes off the AH fee (5%, Blackwater 15%) and the deposits you'd lose reposting until it sells.
 - It only counts as many units as the market buys in about two days. Items that would take more than about 5 days to sell are left out.
-- Your own auctions are never counted as competition.
+- Your own auctions, and those of your other characters, are never counted as competition.
 - Random-suffix gear ("of the Eagle" vs "of the Monkey") is priced separately.
 - Best hours come from full scans (browsing only fills gaps), are adjusted for price trends, and only count when the swing is bigger than normal price scatter. Items with few sightings say so, and deals need a reasonable amount of history.
 - Items that were watched for hours without selling are marked "hardly sells" and never shown as deals.
 
 ## Good to know
 - Prices are what your scans saw, not promises. "Sells per day" counts listings that disappeared between scans, which includes cancelled and expired ones.
-- Hours follow your computer's clock. After a daylight-saving change, best hours can be an hour off for about two weeks.
+- Hours follow your computer's clock.
 - Stars (your Shopping list) are shared by all your auction houses.
 - History is saved when you log out or `/reload`. The last 14 days are used, and items not seen for 21 days are forgotten. `/fh reset` forgets the current auction house.
 - The deposit is the game's own number where it gives one; otherwise it's estimated from the vendor price.

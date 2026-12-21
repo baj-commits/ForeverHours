@@ -88,7 +88,7 @@ local function BuildWidgets(W)
     local spacing = self.__spacing or 0
     local w, lines = 0, 0
     for line in (Strip(self.__text) .. "\n"):gmatch("(.-)\n") do
-      local lw = Utf8Len(line) * size * 0.5
+      local lw = TEXT_WIDTH and TEXT_WIDTH(line, size) or Utf8Len(line) * size * 0.5   -- render.py measures a real font
       if width and width > 0 and lw > width and self.__wrap ~= false then
         lines = lines + math.ceil(lw / width)
         lw = width
