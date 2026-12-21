@@ -76,4 +76,22 @@ return function(T)
     eq(ns.CancelAdvice(mine, { { 9500, 9 } }, S(), ctx, 9400).state, "leave", "vendor pays more")
     eq(ns.CancelAdvice(mine, { { 9500, 9 } }, nil, ctx).state, "cancel", "nothing known: undercut is undercut")
   end)
+
+  test("names in other alphabets: upper and lower case, and cut between letters", function()
+    eq(ns.Lower("Медная РУДА Ёж"), "медная руда ёж") eq(ns.Lower("ÉPÉE Über ŒUF"), "épée über œuf") eq(ns.Lower("铜矿石"), "铜矿石")
+    eq((ns.Matches({ t = "медная руда", exact = true }, { name = "Медная руда" })), true)
+    local long = ("Ж"):rep(100)
+    local name = ns.UniqueName({}, long)
+    eq(#name % 2, 0) assert(#name >= 58 and #name <= 60)
+    eq(ns.CutText("abc", 2), "ab") eq(ns.CutText("矿矿", 4), "矿")
+  end)
+
+  test("importing the biggest text allowed is quick", function()
+    local out = {}
+    for l = 1, 80 do out[#out + 1] = "# L" .. l for i = 1, 500 do out[#out + 1] = "a" .. i end out[#out + 1] = "a7" end
+    local t = os.clock()
+    local lists = ns.ReadLists(table.concat(out, "\n"))
+    eq(#lists, 80) eq(#lists[1].items, 500, "no doubles")
+    assert(os.clock() - t < 3, "took " .. (os.clock() - t) .. " s")
+  end)
 end

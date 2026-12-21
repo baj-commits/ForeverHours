@@ -9,10 +9,11 @@ BINDING_NAME_FOREVERHOURS_SNIPERSTEP = "Next sniper search (one item per press)"
 BINDING_NAME_FOREVERHOURS_TOGGLE = "Open / close ForeverHours"
 
 function ns.ParseMoney(str)
-  local total, found = 0, false
+  local total, found, n = 0, false
+  repeat str, n = str:gsub("(%d),(%d%d%d)", "%1%2") until n == 0   -- 1,234g
   for ns_, u in str:lower():gmatch("(%d+%.?%d*)%s*([gsc]?)") do
     found = true
-    local n = tonumber(ns_)
+    n = tonumber(ns_)
     total = total + math.floor((u == "g" and n * 10000 or u == "s" and n * 100 or n) + 0.5)
   end
   return found and total or nil

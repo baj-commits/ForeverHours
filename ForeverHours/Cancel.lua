@@ -32,6 +32,8 @@ end
 -- Cancel ONE auction. Only ever called from its own click.
 function ns.CancelOne(id)
   if pending[id] and GetTime() - pending[id] < 15 then return false end
+  if not ns.CanSend() then check.note = ns.BUSY ns.Changed("mine") return false end
+  check.note = nil
   pending[id] = GetTime()
   C_AuctionHouse.CancelAuction(id)
   ns.Changed("mine")
@@ -44,6 +46,15 @@ function ns.OnAuctionCanceled(id)
   check.note = nil
   ns.Changed("mine")
   ns.RequestOwned()
+end
+
+function ns.OnCancelDropped()
+  if next(pending) then
+    pending = {}
+    check.note = "The auction house was too busy, so that one may still be up."
+    ns.Changed("mine")
+    ns.RequestOwned()
+  end
 end
 
 function ns.OnCancelFailed()

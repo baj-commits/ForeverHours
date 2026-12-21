@@ -9,14 +9,23 @@ ns.sell = sell
 -- What's in your bags that the auction house takes: BagItems' entries plus name, icon, quality, loc, hidden.
 function ns.SellItems(filter, showHidden)
   local out, hiddenCount = {}, 0
-  filter = filter and filter:lower() or ""
+  filter = filter and ns.Lower(filter) or ""
   for _, b in ipairs(ns.BagItems()) do
-    local loc = ItemLocation:CreateFromBagAndSlot(b.bag, b.slot)
-    if ns.Ask(C_AuctionHouse.IsSellItemValid, loc, false) ~= false then
+    -- stack by stack: a damaged or partly used one can't be sold, the others can
+    local loc, count = nil, 0
+    for _, st in ipairs(b.stacks) do
+      local at = ItemLocation:CreateFromBagAndSlot(st.bag, st.slot)
+      if ns.Ask(C_AuctionHouse.IsSellItemValid, at, false) ~= false then
+        if not loc then loc, b.bag, b.slot = at, st.bag, st.slot end
+        count = count + st.count
+      end
+    end
+    if loc then
+      b.count = count
       local hidden = ForeverHoursDB.hidden[b.id] or false
       if hidden then hiddenCount = hiddenCount + 1 end
       local name = ns.ItemName(b.id)
-      if (showHidden or not hidden) and (filter == "" or name and name:lower():find(filter, 1, true)) then
+      if (showHidden or not hidden) and (filter == "" or name and ns.Lower(name):find(filter, 1, true)) then
         b.name, b.loc, b.hidden = name, loc, hidden
         b.icon, b.quality = C_Item.GetItemIconByID(ns.ItemIDOf(b.id)), C_Item.GetItemQualityByID(ns.ItemIDOf(b.id))
         out[#out + 1] = b
@@ -88,7 +97,12 @@ end
 -- Returns true if the game was asked to post. The game may answer that it wants a confirmation: that is a
 -- second click of its own (ns.ConfirmPost).
 function ns.Post(item, price, qty, duration)
-  if sell.busy and GetTime() - sell.busy < 5 then return false end
+  if sell.busy then return false end   -- until it's answered, or our tab gives up waiting
+  if not ns.CanSend() then
+    sell.note, sell.noteColor = ns.BUSY, "warn"
+    ns.Changed("sell")
+    return false
+  end
   local loc = item.loc
   if not (loc and loc:IsValid()) or ns.KeyFromLocation(loc) ~= ns.Canon(item.key) then
     sell.note, sell.noteColor = "That item has moved. Pick it again.", "warn"
@@ -98,6 +112,7 @@ function ns.Post(item, price, qty, duration)
   price = ns.RoundPrice(price, { step = ns.PriceStep() })
   sell.busy, sell.last = GetTime(), { name = item.name, qty = qty, price = price, key = item.key }
   sell.note, sell.noteColor = "Posting...", "muted"
+  sell.series = not item.commodity and qty > 1 and { done = 0, created = 0, total = qty } or nil
   local confirm
   if item.commodity then confirm = C_AuctionHouse.PostCommodity(loc, duration, qty, price)
   else confirm = C_AuctionHouse.PostItem(loc, duration, qty, nil, price) end
@@ -112,9 +127,21 @@ function ns.Post(item, price, qty, duration)
   return true
 end
 
+-- Anything changed since the game asked: forget the question.
+function ns.DropPending()
+  if sell.pending then sell.pending, sell.series, sell.note = nil, nil, nil ns.Changed("sell") end
+end
+
 function ns.ConfirmPost()
   local p = sell.pending
   if not p then return end
+  if not p.loc:IsValid() or ns.KeyFromLocation(p.loc) ~= ns.Canon(p.item.key) then
+    ns.DropPending()
+    sell.note, sell.noteColor = "That item has moved. Pick it again.", "warn"
+    ns.Changed("bags", "sell")
+    return
+  end
+  if not ns.CanSend() then sell.note, sell.noteColor = ns.BUSY, "warn" ns.Changed("sell") return end
   sell.pending, sell.busy = nil, GetTime()
   sell.note, sell.noteColor = "Posting...", "muted"
   if p.item.commodity then C_AuctionHouse.ConfirmPostCommodity(p.loc, p.duration, p.qty, p.price)
@@ -122,20 +149,62 @@ function ns.ConfirmPost()
   ns.Changed("sell")
 end
 
-function ns.OnAuctionCreated()
-  if sell.busy and sell.last then
-    sell.busy = nil
-    sell.note, sell.noteColor = ("Posted %d x %s at %s each."):format(sell.last.qty, sell.last.name or "item", ns.Money(sell.last.price)), "good"
-    local key = sell.last.key
-    sell.last = nil
-    ns.Emit("posted", key)
+local function Posted()
+  local key = sell.last.key
+  sell.note, sell.noteColor = ("Posted %d x %s at %s each."):format(sell.last.qty, sell.last.name or "item", ns.Money(sell.last.price)), "good"
+  sell.busy, sell.last, sell.series = nil, nil, nil
+  ns.Emit("posted", key)
+end
+
+-- Several pieces of gear go up as separate auctions, one after another. `done` = how many so far.
+local function Progress(done)
+  local S = sell.series
+  S.done = max(S.done, done)
+  sell.busy = GetTime()   -- still going
+  if S.done >= S.total then
+    sell.late = { n = S.total - S.created, at = GetTime() }   -- events still to come belong to these
+    Posted()
+  else
+    sell.note, sell.noteColor = ("Posting: %d of %d are up..."):format(S.done, S.total), "muted"
+    ns.Changed("sell")
   end
+end
+
+function ns.OnAuctionCreated()
+  local late = sell.late
+  if late and late.n > 0 and GetTime() - late.at < 2 then late.n = late.n - 1
+  elseif sell.busy and sell.series then
+    sell.series.created = sell.series.created + 1
+    Progress(sell.series.created)
+  elseif sell.busy and sell.last then Posted() end
   ns.RequestOwned()
+end
+function ns.OnSeriesUpdate(done, total)
+  if sell.busy and sell.series and total == sell.series.total then Progress(done) end
+end
+
+-- It stopped part of the way, or never got an answer: say how far it came.
+function ns.StopSeries(why)
+  local S = sell.series
+  sell.busy, sell.series = nil, nil
+  sell.note, sell.noteColor = ("%s %d of %d are up. Look at your auctions before posting the rest."):format(why, S.done, S.total), "warn"
+  ns.Changed("sell", "bags")
+  ns.RequestOwned()
+end
+function ns.OnSeriesFailed() if sell.busy and sell.series then ns.StopSeries("Posting stopped.") end end
+
+-- The auction house dropped a request because too many came at once. It doesn't say which one.
+function ns.OnPostDropped()
+  if not sell.busy or sell.series and sell.series.done > 0 then return end
+  sell.busy, sell.series = nil, nil
+  sell.note, sell.noteColor = "The auction house was too busy, so this may not be up. Look at your auctions before trying again.", "warn"
+  ns.Changed("sell")
 end
 
 function ns.OnPostFailed()
   if sell.busy then
-    sell.busy, sell.pending = nil, nil
+    if sell.series and sell.series.done > 0 then ns.StopSeries("Posting stopped.") return end
+    sell.busy, sell.pending, sell.series = nil, nil, nil
     sell.note, sell.noteColor = "The auction house refused it. Check your gold for the deposit, then try again.", "bad"
     ns.Changed("sell")
   end

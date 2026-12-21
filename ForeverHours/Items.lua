@@ -220,6 +220,8 @@ function ns.BagItems()
           out[#out + 1] = e
         end
         e.count = e.count + (info.stackCount or 1)
+        e.stacks = e.stacks or {}
+        e.stacks[#e.stacks + 1] = { bag = bag, slot = slot, count = info.stackCount or 1 }
       end
     end
   end

@@ -13,6 +13,24 @@ ns.MAX_LISTS, ns.MAX_ENTRIES = 100, 500
 
 local RANGES = { { "quality", "qmin", "qmax" }, { "level", "lmin", "lmax" }, { "ilvl", "imin", "imax" }, { "price", "pmin", "pmax" } }
 
+-- The start of a text, at most n bytes, never ending in the middle of a letter.
+function ns.CutText(text, n)
+  if #text <= n then return text end
+  while n > 0 and text:byte(n + 1) >= 128 and text:byte(n + 1) < 192 do n = n - 1 end
+  return text:sub(1, n)
+end
+
+-- Lower case, also for accented Latin and Cyrillic letters (Lua's own lower() only knows A to Z).
+local function LowerPair(a, b)
+  local x, y = a:byte(), b:byte()
+  if x == 195 and y >= 128 and y <= 158 and y ~= 151 then return "\195" .. string.char(y + 32)
+  elseif x == 197 and y == 146 then return "\197\147"
+  elseif x == 208 and y >= 144 and y <= 159 then return "\208" .. string.char(y + 32)
+  elseif x == 208 and y >= 160 and y <= 175 then return "\209" .. string.char(y - 32)
+  elseif x == 208 and y >= 128 and y <= 143 then return "\209" .. string.char(y + 16) end
+end
+function ns.Lower(text) return (text:gsub("[A-Z]", string.lower):gsub("([\195\197\208])([\128-\191])", LowerPair)) end
+
 local function Clean(text) return (tostring(text or ""):gsub("[%c;|]", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
 ns.CleanText = Clean
 
@@ -41,7 +59,7 @@ end
 
 -- A name not used yet: "Ore", "Ore 2", "Ore 3"...
 function ns.UniqueName(lists, name)
-  name = Clean(name):sub(1, 60)
+  name = ns.CutText(Clean(name), 60)
   if name == "" then name = "List" end
   local used = {}
   for _, l in ipairs(lists) do used[l.name] = true end
@@ -87,7 +105,7 @@ local function ReadEntry(line)
   end
   if parts[1] == "" and #parts == 1 then return nil end
   local quoted = parts[1]:match('^"(.*)"$')
-  local e = { t = (quoted or parts[1]):sub(1, 100), exact = quoted and true or nil }
+  local e = { t = ns.CutText(quoted or parts[1], 200), exact = quoted and true or nil }
   for i = 2, #parts do
     local k, v = parts[i]:match("^(%a+)=(.*)$")
     if parts[i] == "exact" then e.exact = true
@@ -110,9 +128,13 @@ end
 -- Text back into lists. Also takes plain names, one per line, and "Name^item^item" lines as other addons
 -- write them. Returns the lists, and how many lines made no sense.
 function ns.ReadLists(text, defaultName)
-  local lists, bad, current = {}, 0, nil
+  local lists, bad, current, have = {}, 0, nil, nil
+  local function Put(e)   -- like ns.AddEntry, but quick for long lists
+    local id = ns.EntryText(e)
+    if not have[id] and #current.items < ns.MAX_ENTRIES then have[id] = true current.items[#current.items + 1] = e end
+  end
   local function Open(name)
-    current = { name = Clean(name):sub(1, 60), items = {} }
+    current, have = { name = ns.CutText(Clean(name), 60), items = {} }, {}
     if #lists < ns.MAX_LISTS then lists[#lists + 1] = current end
   end
   for line in (tostring(text or ""):sub(1, 200000) .. "\n"):gmatch("(.-)\r?\n") do
@@ -125,7 +147,7 @@ function ns.ReadLists(text, defaultName)
         elseif part ~= "" then
           local name = part:match("^[^;]*")
           local e = ReadEntry(name)
-          if e then ns.AddEntry(current, e) else bad = bad + 1 end
+          if e then Put(e) else bad = bad + 1 end
         end
       end
       current = nil
@@ -133,7 +155,7 @@ function ns.ReadLists(text, defaultName)
       local e = ReadEntry(line)
       if e then
         if not current then Open(defaultName or "Imported") end
-        ns.AddEntry(current, e)
+        Put(e)
       else bad = bad + 1 end
     end
   end
@@ -167,7 +189,7 @@ function ns.Matches(e, info)
   local unknown = false
   if e.t and e.t ~= "" and e.exact then
     if not info.name then unknown = true
-    elseif info.name:lower() ~= e.t:lower() then return false end
+    elseif ns.Lower(info.name) ~= ns.Lower(e.t) then return false end
   end
   local function Within(v, lo, hi)
     if not lo and not hi then return true end

@@ -8,8 +8,8 @@ A new session can continue from this file alone. The full brief is summarised at
 | Stage | Release | State |
 |---|---|---|
 | 1 | 1.3.0: audit, fixes, speed, minimap icon | done, reviewed, waiting for in-game checks |
-| 2 | 2.0.0-beta: theme, Shopping, Selling, Cancelling and ForeverHours tabs, tooltips, warnings | built and tested offline, being reviewed |
-| 3 | 2.0.0: crafting, "what should I do right now?", polish | not started |
+| 2 | 2.0.0-beta: theme, Shopping, Selling, Cancelling and ForeverHours tabs, tooltips, warnings | done, reviewed, waiting for in-game checks |
+| 3 | 2.0.0: crafting, "what should I do right now?", polish | in progress |
 
 ## How the code is laid out
 `ForeverHours/` in load order (see the .toc):
@@ -27,12 +27,15 @@ Rules of the code:
 - Item keys: `itemID`, `"itemID:suffix"`, or `"itemID:b<bonus>"` until the suffix is learned (see `Items.lua`).
 
 ## Testing
-- `lua tests/run.lua ForeverHours/` runs everything (Lua 5.1 to 5.4). Without Lua: `pip install lupa`, then `python tests/runlua.py 5.1 tests/run.lua ForeverHours/`.
+- `lua tests/run.lua ForeverHours/` runs everything (Lua 5.1 to 5.4). Add `1/4` to `4/4` to run it in parts side by side. Without Lua: `pip install lupa`, then `python tests/runlua.py 5.1 tests/run.lua ForeverHours/`.
 - `lua tests/perf.lua ForeverHours/` measures work per frame. `luacheck ForeverHours tests` must be clean.
 - `tests/mock.lua` is a mock game client. It checks every `C_AuctionHouse` call and event name against `tests/forever_api.lua`, which `tests/gen_api.py` makes from Blizzard's interface code (github.com/Gethe/wow-ui-source, branch `forever`). It blocks restricted calls outside a click and records more than one per click.
 - `tests/fixture_1_2_3.lua` is saved data made by the real 1.2.3.
 
 ## Things learned about Forever
+- The answer to "what does this cost?" (`COMMODITY_PRICE_UPDATED`) doesn't say which item or how many it's for, so `Shop.lua` never has two questions open at once.
+- Posting several pieces of gear makes one auction after another, with `AUCTION_MULTISELL_UPDATE` and `_FAILURE` events. `Sell.lua` counts them.
+- Nothing may be posted, bought or cancelled while `IsThrottledMessageSystemReady()` is false (`ns.CanSend`).
 - Links carry a random suffix as a bonus ID; the auction house's item keys use a different number. Nothing in the API translates one to the other, so pairs are learned when both are visible.
 - `SupportsCopperValues()` can be false: then only whole silver is accepted.
 - Bags 0 to 5 hold sellable items; 5 is the reagent bag.

@@ -126,7 +126,7 @@ end
 function ns.StopSearch(note)
   ns.DropRequests("shop")
   ns.CancelJob("shop")
-  search.token = (search.token or 0) + 1
+  search.token, search.pages = (search.token or 0) + 1, nil
   if search.running then Finish(note or "Stopped.") end
 end
 
@@ -171,8 +171,10 @@ local Next
 
 local function Watchdog(token, step)
   C_Timer.After(TIMEOUT, function()
-    if search.token ~= token or search.step ~= step or step.heard and GetTime() - step.heard < TIMEOUT then return end
-    if step.sent then search.note = "The auction house didn't answer one of the searches." Next(token)
+    if search.token ~= token or search.step ~= step then return end
+    -- still reading, or heard from not long ago: look again later
+    if ns.JobRunning("shop") or step.heard and GetTime() - step.heard < TIMEOUT - 1 then Watchdog(token, step)
+    elseif step.sent then search.note = "The auction house didn't answer one of the searches." Next(token)
     else Watchdog(token, step) end   -- still waiting for our turn
   end)
 end
@@ -265,6 +267,7 @@ end
 local function ReadPages(pause)
   while search.pages and search.pages[1] do
     local page = table.remove(search.pages, 1)
+    if page.token ~= search.token then page.results, page.last = {}, false end   -- of a search that's over
     local step, ctx = page.step, ns.Context()
     for _, r in ipairs(page.results) do
       pause()
@@ -303,7 +306,17 @@ function ns.ShopBrowse(results)
   search.pages = search.pages or {}
   search.pages[#search.pages + 1] = { step = step, results = results, last = not more, token = search.token }
   if not ns.JobRunning("shop") then ns.Job("shop", ReadPages, function() Finish("Something went wrong reading the results.") end) end
-  if more then ns.Request("shop", function() C_AuctionHouse.RequestMoreBrowseResults() end) end
+  if more then
+    local token = search.token
+    ns.Request("shop", function() C_AuctionHouse.RequestMoreBrowseResults() end,
+      { failed = function() if search.step == step then search.note = "The game refused one of the searches." Next(token) end end })
+  end
+end
+
+-- Somebody else's search (the player's own in Blizzard's window, or another addon's): its results replace
+-- ours, so ours ends here.
+function ns.OtherSearch()
+  if search.running and not ns.sending then ns.StopSearch("Stopped, because another search was started.") end
 end
 
 function ns.ShopBrowseFailed()
@@ -348,6 +361,11 @@ end
 
 -------------------------------------------------------------------- the listings of one item
 -- What the last item search returned, cheapest first: { {unit, qty, own, id (item auctions)}, ... }
+-- own = all of it is yours (or your other characters'). At a price you share with others, qty leaves out yours.
+local function Yours(r)
+  local owners = r.totalNumberOfOwners or 1
+  return owners <= 1 and (r.containsOwnerItem or r.containsAccountItem) or owners == 2 and r.containsOwnerItem and r.containsAccountItem or false
+end
 function ns.Listings(itemKey, limit)
   local out = {}
   if not itemKey then return out end
@@ -356,14 +374,17 @@ function ns.Listings(itemKey, limit)
     local id = itemKey.itemID
     for i = 1, min(limit, C_AuctionHouse.GetNumCommoditySearchResults(id) or 0) do
       local r = C_AuctionHouse.GetCommoditySearchResultInfo(id, i)
-      if r then out[#out + 1] = { unit = r.unitPrice, qty = r.quantity, own = r.containsOwnerItem or r.containsAccountItem } end
+      if r then
+        local own = Yours(r)
+        local qty = own and r.quantity or r.quantity - (r.containsOwnerItem and r.numOwnerItems or 0)
+        if qty > 0 then out[#out + 1] = { unit = r.unitPrice, qty = qty, own = own } end
+      end
     end
   else
     for i = 1, min(limit, C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0) do
       local r = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
       if r and r.buyoutAmount and r.buyoutAmount > 0 then
-        out[#out + 1] = { unit = r.buyoutAmount, qty = r.quantity or 1, own = r.containsOwnerItem
-          or r.containsAccountItem, id = r.auctionID, link = r.itemLink }
+        out[#out + 1] = { unit = r.buyoutAmount, qty = r.quantity or 1, own = Yours(r), id = r.auctionID, link = r.itemLink }
       end
     end
   end
@@ -395,6 +416,12 @@ local function SetBuy(state, note, color)
   ns.Changed("buy")
 end
 
+-- The game's answer doesn't say which question it belongs to. So there's never a second question before the
+-- first is answered (or long enough ago), even if the first was given up.
+local ANSWER = 5
+ns.MAX_BUY = 100000
+local unanswered
+
 function ns.ResetBuy()
   if buy.state == "asking" or buy.state == "quoted" and buy.commodity then ns.Ask(C_AuctionHouse.CancelCommoditiesPurchase) end
   if buy.state ~= "buying" then buy.itemID, buy.qty, buy.unit, buy.total, buy.auction, buy.commodity = nil, nil, nil, nil, nil, nil SetBuy(nil) end
@@ -404,6 +431,10 @@ end
 function ns.AskPrice(itemID, qty)
   if buy.state == "asking" or buy.state == "buying" then return end
   if qty < 1 then return end
+  if unanswered and GetTime() - unanswered < ANSWER then SetBuy(nil, "Still waiting for the last price. Press again in a moment.", "warn") return end
+  if not ns.CanSend() then SetBuy(nil, ns.BUSY, "warn") return end
+  qty = min(qty, ns.MAX_BUY)
+  unanswered = GetTime()
   buy.itemID, buy.qty, buy.commodity, buy.askedAt = itemID, qty, true, GetTime()
   SetBuy("asking", "Asking for the exact price...")
   C_AuctionHouse.StartCommoditiesPurchase(itemID, qty)
@@ -413,6 +444,7 @@ end
 function ns.ConfirmBuy()
   if buy.state ~= "quoted" then return end
   if buy.total > GetMoney() then SetBuy("quoted", "You don't have enough gold.", "bad") return end
+  if not ns.CanSend() then SetBuy("quoted", ns.BUSY, "warn") return end
   local id, qty, auction, total = buy.itemID, buy.qty, buy.auction, buy.total
   buy.askedAt = GetTime()
   SetBuy("buying", "Buying...")
@@ -429,13 +461,25 @@ function ns.ArmBuy(listing, itemID)
 end
 
 function ns.OnPriceQuoted(unit, total)
-  if buy.state ~= "asking" then return end
+  if buy.state == "quoted" and buy.commodity then   -- the price moved while the button waited: show the new one
+    if total ~= buy.total then
+      buy.unit, buy.total = unit, total
+      SetBuy("quoted", "The price has just changed. Press again to buy at the new one.", "warn")
+    end
+    return
+  end
+  if buy.state ~= "asking" then unanswered = nil return end   -- the answer to a question that was given up
+  -- an answer for a different number of items: a very late one. Ours is still to come.
+  local whole = unit * buy.qty
+  if total < whole * 0.5 or total > whole * 2 then return end
+  unanswered = nil
   buy.unit, buy.total = unit, total
   SetBuy("quoted")
 end
 
 function ns.OnPriceUnavailable()
-  if buy.state ~= "asking" then return end
+  unanswered = nil
+  if buy.state ~= "asking" and not (buy.state == "quoted" and buy.commodity) then return end
   buy.commodity = nil
   SetBuy(nil, "That many aren't for sale any more. The list has been refreshed.", "warn")
   ns.Emit("bought")
@@ -451,7 +495,19 @@ end
 function ns.OnCommodityBought() if buy.state == "buying" and buy.commodity then Bought() end end
 function ns.OnItemBought(auctionID) if buy.state == "buying" and buy.auction == auctionID then Bought() end end
 
+-- The auction house dropped a request because too many came at once. It doesn't say which one.
+function ns.OnBuyDropped()
+  if buy.state == "asking" then
+    buy.commodity, unanswered = nil, nil
+    SetBuy(nil, ns.BUSY, "warn")
+  elseif buy.state == "buying" then
+    buy.commodity, buy.auction = nil, nil
+    SetBuy(nil, "The auction house was too busy, so this may not have gone through. Check your mail before trying again.", "warn")
+  end
+end
+
 function ns.OnBuyFailed()
+  if buy.state == "asking" then unanswered = nil end
   if buy.state == "asking" or buy.state == "buying" then
     buy.commodity, buy.auction = nil, nil
     SetBuy(nil, "The auction house refused it. Somebody may have been faster.", "bad")

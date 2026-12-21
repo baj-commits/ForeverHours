@@ -105,11 +105,15 @@ local function AddControl(parent, d, x, y, width)
     local e = K.Input(parent, 72)
     e:SetPoint("TOPRIGHT", parent, "TOPLEFT", x + width, y)
     function e:OnDone()
-      local c = ns.ParseMoney(self:GetText())
+      local c = self:GetText() ~= self.shown and ns.ParseMoney(self:GetText())   -- untouched: keep it to the copper
       if c and c > 0 then Set(d[3], c) end
       self:Update()
     end
-    function e:Update() if not self:HasFocus() then self:Set(T.Plain(Money(ns.Setting(d[3])))) end end
+    function e:Update()
+      if self:HasFocus() then return end
+      self.shown = T.Plain(Money(ns.Setting(d[3])))
+      self:Set(self.shown)
+    end
     K.Tip(e, d[2], "For example: 1g 50s")
     controls[#controls + 1] = e
     return 28

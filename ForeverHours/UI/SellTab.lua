@@ -83,6 +83,8 @@ local function BuildBags(parent)
 end
 
 -------------------------------------------------------------------- the auction being made
+local function Edited() guard:Reset() ns.DropPending() end   -- something changed: start again
+
 local function Quantity() return max(0, min(f.qty:Get() or 0, ns.sell.item and ns.sell.item.max or 0)) end
 
 local function GuardKey(price, qty, duration) return table.concat({ tostring(ns.sell.item.key), price, qty, duration }, "|") end
@@ -123,34 +125,35 @@ local function BuildForm(parent)
   f.suggest:SetPoint("TOPLEFT", 100, -60) f.suggest:SetWidth(300)
   f.use = K.Button(box, 84, "Use this")
   f.use:SetPoint("TOPRIGHT", -12, -54)
-  f.use:SetScript("OnClick", function() edited = false guard:Reset() page:refresh({}) end)
+  f.use:SetScript("OnClick", function() edited = false Edited() page:refresh({}) end)
   K.Tip(f.use, "Use the suggested price", "Fills in the price. It doesn't post anything.")
 
   Line(box, -86, "Price each")
   f.price = K.MoneyInput(box)
   f.price:SetPoint("TOPLEFT", 100, -84)
-  f.price.OnEdit = function() edited = true guard:Reset() page:refresh({}) end
+  f.price.OnEdit = function() edited = true Edited() page:refresh({}) end
   f.rule = K.Dropdown(box, 176, function()
     return { { "step", ns.PriceStep() == 100 and "Undercut by 1 silver" or "Undercut by 1 copper" },
       { "percent", ("Undercut by %d%%"):format(ns.Setting("undercutPct")) },
       { "fixed", "Undercut by " .. Money(ns.Setting("undercutFixed")) }, { "match", "Match the lowest" } }
-  end, function() return ns.Setting("undercutMode") end, function(v) ForeverHoursDB.settings.undercutMode = v edited = false ns.Changed("settings") end)
+  end, function() return ns.Setting("undercutMode") end, function(v)
+    ForeverHoursDB.settings.undercutMode = v edited = false Edited() ns.Changed("settings") end)
   f.rule:SetPoint("TOPRIGHT", -12, -83)
 
   Line(box, -116, "Quantity")
   f.qty = K.Number(box, 62)
   f.qty:SetPoint("TOPLEFT", 100, -114)
-  f.qty.OnEdit = function() guard:Reset() page:refresh({}) end
+  f.qty.OnEdit = function() Edited() page:refresh({}) end
   f.max = K.Button(box, 74, "All")
   f.max:SetHeight(22)
   f.max:SetPoint("LEFT", f.qty, "RIGHT", 6, 0)
-  f.max:SetScript("OnClick", function() if ns.sell.item then f.qty:Set(tostring(ns.sell.item.max)) guard:Reset() page:refresh({}) end end)
+  f.max:SetScript("OnClick", function() if ns.sell.item then f.qty:Set(tostring(ns.sell.item.max)) Edited() page:refresh({}) end end)
   f.qtyNote = K.Line(box, "small", "muted")
   f.qtyNote:SetPoint("LEFT", f.max, "RIGHT", 8, 0) f.qtyNote:SetWidth(244)
 
   Line(box, -146, "Duration")
   f.duration = K.Dropdown(box, 142, function() return DURATIONS end, ns.SellDuration, function(v)
-    ForeverHoursDB.settings.duration = v guard:Reset() ns.Changed("settings")
+    ForeverHoursDB.settings.duration = v Edited() ns.Changed("settings")
   end)
   f.duration:SetPoint("TOPLEFT", 100, -143)
 
@@ -197,7 +200,7 @@ local function BuildMarket(parent)
       { key = "own", title = "", width = 44, fixed = true, text = function(r) return r.own and T.Color("accent", "yours") or "" end },
     },
     empty = function() return ns.sell.item and (listings.loaded and "None for sale." or "Loading...") or "" end,
-    click = function(r) edited = true f.price:Set(r.unit) guard:Reset() page:refresh({}) end,
+    click = function(r) edited = true f.price:Set(r.unit) Edited() page:refresh({}) end,
   })
   f.offers:SetPoint("TOPLEFT", 284, -24)
   f.offers:SetPoint("BOTTOMRIGHT", -8, 8)
@@ -228,7 +231,7 @@ local function RefreshForm(ctx)
   f.suggest:SetText(suggested and Money(suggested) .. T.Color("muted", "  " .. why) or T.Color("muted", why))
   f.use:SetEnabled(suggested ~= nil and edited)
   f.price:SetCopperShown(ns.PriceStep() == 1)
-  if not edited then f.price:Set(suggested) end
+  if not edited and not S.pending then f.price:Set(suggested) end   -- never under a waiting confirmation
   f.rule:Update() f.duration:Update() f.next:Update()
   if f.for_ ~= item then   -- a different item: suggest how many
     f.for_ = item
@@ -254,6 +257,7 @@ local function RefreshForm(ctx)
   elseif sum then label = ("Post %d for %s"):format(qty, Money(sum.total)) end
   f.post:SetText(label) f.post:SetKind(kind)
   local can = ready and not S.busy or S.pending ~= nil
+  if sum and not S.pending and not sum.depositEstimate and sum.deposit > GetMoney() then can = false end
   if can ~= f.post:IsEnabled() then f.post:SetEnabled(can) end
   local text, color = nil, "warn"
   if S.pending then text = S.note
@@ -279,13 +283,19 @@ function page:refresh(what)
     if still then
       item.loc, item.count = still.loc, still.count
       item.max = ns.Ask(C_AuctionHouse.GetAvailablePostCount, still.loc) or still.count
-    elseif not ns.sell.busy and f.filter:GetText() == "" then ns.sell.item = nil end
+    elseif not ns.sell.busy and f.filter:GetText() == "" then ns.DropPending() ns.sell.item = nil end
   end
   RefreshForm(ctx)
 end
 
 function page:listings(key)
   local item = ns.sell.item
+  for _, b in ipairs(rows) do   -- its price in the list too
+    if b.id == key then
+      b.price = ns.SuggestPrice(key, ns.Context())
+      b.total = b.price and b.price * b.count or nil
+    end
+  end
   if item and item.key == key then
     listings = ns.Listings(item.itemKey)
     listings.loaded = true
@@ -295,12 +305,13 @@ end
 
 function page:tick()
   if ns.sell.busy and GetTime() - ns.sell.busy > 10 then
+    if ns.sell.series then ns.StopSeries("No more news from the auction house.") return end
     ns.sell.busy = nil
     ns.sell.note, ns.sell.noteColor = "No answer from the auction house. Look at your auctions before posting again.", "warn"
     self:refresh({ bags = true })
   end
 end
-function page:close() guard:Reset() end
+function page:close() Edited() end
 
 -- Posted: choose the next item in the list if you want that. Choosing only looks up its listings.
 ns.On("posted", function(key)

@@ -166,7 +166,10 @@ local function ListMenu(owner)
   }
   local function Add(text, fn) items[#items + 1] = { text = text, onClick = fn } end
   Add("Rename...", function()
-    K.Dialog({ title = "Rename list", text = lists[listIndex].name, button = "Rename", onOk = function(name) ns.RenameList(listIndex, name) end })
+    local list = lists[listIndex]   -- the one the question is about, whatever is chosen when it's answered
+    K.Dialog({ title = "Rename list", text = list.name, button = "Rename", onOk = function(name)
+      for i, l in ipairs(ns.Lists()) do if l == list then ns.RenameList(i, name) return end end
+    end })
   end)
   if not starred then
     if listIndex > 2 then Add("Move up", function() listIndex = ns.MoveList(listIndex, -1) end) end
@@ -294,6 +297,7 @@ local function BuildResults(parent)
 end
 
 -------------------------------------------------------------------- the chosen item and buying it
+local function Wanted() return min(f.qty:Get() or 0, ns.MAX_BUY) end
 local function BuyClick()
   local b = ns.buy
   if b.state == "quoted" then
@@ -304,7 +308,7 @@ local function BuyClick()
     return
   end
   if not picked then return end
-  if picked.commodity then ns.AskPrice(picked.itemKey.itemID, min(f.qty:Get() or 0, 100000))
+  if picked.commodity then ns.AskPrice(picked.itemKey.itemID, Wanted())
   elseif choice then ns.ArmBuy(choice, picked.itemKey.itemID) end
 end
 
@@ -392,7 +396,7 @@ local function RefreshDetail()
 
   local want, total, got, top, name
   if stack then
-    want = f.qty:Get() or 0
+    want = Wanted()
     total, got, top = ns.CostOf(listings, want)
   else
     want, total, got, top = 1, choice and choice.unit or 0, choice and 1 or 0, choice and choice.unit or 0
@@ -457,7 +461,9 @@ function page:build(parent)
   f.add:SetScript("OnClick", function()
     local e = Typed()
     if e and ns.AddToList(listIndex, e) then f.status:SetText(("Added \"%s\" to %s."):format(ns.EntryLabel(e), ns.Lists()[listIndex].name))
-    else f.status:SetText(e and "That's already on the list." or T.Color("warn", "Type a name or choose a filter first.")) end
+    else f.status:SetText(e
+      and (#ns.ListItems(listIndex) >= ns.MAX_ENTRIES and "That list is full." or "That's already on the list.")
+      or T.Color("warn", "Type a name or choose a filter first.")) end
   end)
   K.Tip(f.add, "Add to list", "Saves this search, with its filters, on the list on the left.")
   BuildDetail(parent)
@@ -525,7 +531,7 @@ function page:tick()
 end
 
 function page:open() ShowFilterCount() end
-function page:close() f.filters:Hide() ns.ResetBuy() guard:Reset() end
+function page:close() ns.StopSearch() f.filters:Hide() ns.ResetBuy() guard:Reset() end
 
 -- After buying (or finding somebody was faster): look at the listings again.
 ns.On("bought", function() if picked and ns.ahTab == "shop" then ns.RequestListings("look", picked.itemKey) end end)

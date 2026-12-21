@@ -467,6 +467,186 @@ return function(T)
   end)
 
   -------------------------------------------------------------------- one click, one action, on every tab
+  -------------------------------------------------------------------- found by the second review
+  local function OneBox(W, text) return Seek(W.G.AuctionHouseFrame, function(f) return f.__type == "EditBox" and f:GetText() == text end) end
+  local function Things(n, more) return function(W)
+    for i = 1, n do W:AddItem(5000 + i, { name = "Thing " .. i, class = 7, commodity = true, quality = 1 }) W:AddListing({ id = 5000 + i, qty = 2, price = 100 + i }) end
+    if more then more(W) end
+  end end
+
+  test("buying: the answer to an earlier question is never taken for the new one", function()
+    local W, ns = Go({ tab = "Shopping", db = { watch = { [100] = true } } })
+    Press(W, "Search this list") W:Advance(2)
+    PickResult(W, 100)
+    local box = OneBox(W, "1")
+    W.ah.latency = 1
+    W:Click(Button(W.G.AuctionHouseFrame, "Buy 1")) W:Advance(0.7)
+    W:Type(box, "25") W:Advance(0.1)
+    W:Click(Button(W.G.AuctionHouseFrame, "Buy 25")) W:Advance(0.4)
+    assert(ns.buy.state ~= "quoted" or ns.buy.total == 20 * 1010 + 5 * 1020, "a stale price is on the button")
+    W:Advance(3)
+    W:Click(Button(W.G.AuctionHouseFrame, "Buy 25") or Button(W.G.AuctionHouseFrame, "Confirm")) W:Advance(1.5)
+    eq(ns.buy.state, "quoted") eq(ns.buy.qty, 25) eq(ns.buy.total, 20 * 1010 + 5 * 1020)
+    -- the price moves while the button waits: the new one is shown, and nothing is bought
+    W:Fire("COMMODITY_PRICE_UPDATED", 1100, 27500) W:Advance(0.5)
+    eq(ns.buy.total, 27500) assert(Button(W.G.AuctionHouseFrame, "Confirm: 2g 75s")) eq(Calls(W, "ConfirmCommoditiesPurchase"), 0)
+    W:Check()
+  end)
+
+  test("buying: the button never says more than it asks for", function()
+    local W = Go({ tab = "Shopping", db = { watch = { [100] = true } } })
+    Press(W, "Search this list") W:Advance(2) PickResult(W, 100)
+    W:Type(OneBox(W, "1"), "250000") W:Advance(0.3)
+    eq(Button(W.G.AuctionHouseFrame, "Buy 250000"), nil) assert(Button(W.G.AuctionHouseFrame, "Buy 100000"))
+    W:Check()
+  end)
+
+  test("selling: a waiting confirmation is dropped by any change, and by closing the auction house", function()
+    local W, ns = Go({ tab = "Selling", bags = Bags() })
+    PickBag(W, 100) W.ah.needsConfirmation = true
+    Press(W, "Post 40 for") assert(ns.sell.pending)
+    W:Type(PriceBox(W).boxes[1], "9") W:Advance(0.5)
+    eq(ns.sell.pending, nil) eq(Button(W.G.AuctionHouseFrame, "Confirm"), nil)
+    Press(W, "Post") if not ns.sell.pending then Press(W, "Post it anyway") end
+    assert(ns.sell.pending)
+    -- something else is in that slot now: never confirm it
+    W.bags[0][1], W.bags[0][3] = W.bags[0][3], W.bags[0][1]
+    W:Click(Button(W.G.AuctionHouseFrame, "Confirm")) W:Advance(0.5)
+    eq(Calls(W, "ConfirmPostCommodity"), 0) eq(ns.sell.pending, nil)
+    W:Fire("BAG_UPDATE_DELAYED") W:Advance(1)
+    PickBag(W, 100) Press(W, "Post 40 for") assert(ns.sell.pending)
+    W:CloseAH() W:Advance(1) eq(ns.sell.pending, nil)
+    W:Check()
+  end)
+
+  test("selling: several pieces of gear are done when the last one is up", function()
+    local W, ns = Go({ tab = "Selling", bags = { { id = 200, count = 3 }, { id = 100, count = 5 } } })
+    PickBag(W, 200)
+    Press(W, "Post 3 for") W:Advance(0.3)   -- one of three is up
+    eq(ns.sell.item.key, 200, "not done yet") assert(ns.sell.note:find("1 of 3", 1, true), ns.sell.note)
+    local calls = Calls(W)
+    ns.Post(ns.sell.item, 95000, 1, 2) eq(Calls(W), calls, "one at a time")
+    W:Advance(3)
+    assert(ns.sell.note:find("Posted 3", 1, true), ns.sell.note) eq(ns.sell.item.key, 100, "then the next item") eq(#ns.owned, 3)
+    -- and when it stops half way, it says how far it got
+    W.bags[0][1] = { id = 200, count = 3 } W:Fire("BAG_UPDATE_DELAYED") W:Advance(1)
+    PickBag(W, 200) W.ah.multiFail = 2
+    Press(W, "Post 3 for") W:Advance(3)
+    assert(ns.sell.note:find("1 of 3", 1, true), ns.sell.note) eq(ns.sell.busy, nil)
+    W:Check()
+  end)
+
+  test("no post, buy or cancel is sent while the auction house is busy", function()
+    local W, ns = Go({ tab = "Selling", bags = Bags() })
+    PickBag(W, 100) W.ah.ready = false
+    Press(W, "Post 40 for") eq(Calls(W), 0) assert(Text(W, "busy")) eq(ns.sell.busy, nil)
+    W.ah.ready = true Press(W, "Post 40 for") eq(Calls(W), 1)
+    W:Check()
+    W = Go({ tab = "Cancelling", setup = MyAuctions }) Press(W, "Check for undercuts") W:Advance(3)
+    W.ah.ready = false Press(W, "Cancel next") eq(Calls(W), 0) assert(Text(W, "busy"))
+    W.ah.ready = true Press(W, "Cancel next") eq(Calls(W), 1) W:Check()
+    W, ns = Go({ tab = "Shopping", db = { watch = { [100] = true } } }) Press(W, "Search this list") W:Advance(2) PickResult(W, 100)
+    W.ah.ready = false Press(W, "Buy 1") eq(Calls(W), 0) assert(Text(W, "busy"))
+    W.ah.ready = true Press(W, "Buy 1") eq(ns.buy.state, "quoted") W.ah.ready = false Press(W, "Confirm") eq(Calls(W), 1) eq(ns.buy.state, "quoted")
+    W:Check()
+  end)
+
+  test("selling: a request the auction house drops isn't reported as posted", function()
+    local W, ns = Go({ tab = "Selling", bags = Bags() })
+    PickBag(W, 100) W.ah.latency = 100 Press(W, "Post 40 for") assert(ns.sell.busy)
+    W:Fire("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED") W:Advance(0.5)
+    eq(ns.sell.busy, nil) assert(Text(W, "Look at your auctions"))
+    W:Check()
+  end)
+
+  test("shopping: results of the old search never land in the new one", function()
+    local W, ns = Go({ tab = "Shopping", items = {}, setup = Things(1200, function(W) W:AddListing({ id = 101, qty = 50, price = 400 }) end) })
+    W:Hardware(ns.SearchFor, { { t = "thing" } }, "things")
+    for _ = 1, 2000 do W:Advance(1 / 60) if #ns.search.rows > 0 then break end end
+    ns.search.pages = { { step = ns.search.step, results = W.ah.browse, token = ns.search.token } }   -- a page still waiting its turn
+    W:Hardware(ns.SearchFor, { { t = "linen" } }, "linen") W:Advance(6)
+    eq(#ns.search.rows, 1) eq(ns.search.rows[1].key, 101) eq(ns.search.running, false)
+    W:Check()
+  end)
+
+  test("shopping: a page that never comes ends the search with a note", function()
+    local W, ns = Go({ tab = "Shopping", items = {}, setup = Things(1200) })
+    W.G.C_AuctionHouse.RequestMoreBrowseResults = function() end
+    W:Hardware(ns.SearchFor, { { t = "thing" } }, "things") W:Advance(60, 0.1)
+    eq(ns.search.running, false) assert(ns.search.note:find("didn't answer", 1, true)) eq(#ns.search.rows, 500)
+    W:Check()
+  end)
+
+  test("shopping: your own search in Blizzard's window ends ours, and so does leaving the tab", function()
+    local W, ns = Go({ tab = "Shopping" })
+    W.ah.latency = 1
+    W:Hardware(ns.SearchFor, { { t = "linen" }, { t = "copper" } }, "two") W:Advance(0.3)
+    W:Hardware(W.G.C_AuctionHouse.SendBrowseQuery, { searchString = "sword", sorts = {}, filters = {}, itemClassFilters = {} }) W:Advance(8)
+    eq(ns.search.running, false) for _, r in ipairs(ns.search.rows) do assert(r.key ~= 200, "Blizzard's results taken for ours") end
+    local sent = Sent(W, "SendBrowseQuery")
+    W:Hardware(ns.SearchFor, { { t = "linen" }, { t = "copper" }, { t = "sword" } }, "three") W:Advance(0.3)
+    W:Click(W.G.AuctionHouseFrame.BuyTab) W:Advance(8)
+    eq(Sent(W, "SendBrowseQuery"), sent + 1, "nothing more is asked after leaving") eq(ns.search.running, false)
+    W:Check()
+  end)
+
+  test("listings at the same price as another character of yours can still be bought", function()
+    local W, ns = Go({ tab = "Shopping", db = { watch = { [100] = true } }, setup = function(W)
+      W:AddListing({ id = 100, qty = 5, price = 1000, account = true }) W:AddListing({ id = 100, qty = 500, price = 1000 })
+      W:AddListing({ id = 100, qty = 7, price = 900, mine = true }) W:AddListing({ id = 100, qty = 20, price = 900 })
+      W:AddListing({ id = 100, qty = 9, price = 800, account = true })
+    end })
+    Press(W, "Search this list") W:Advance(2) PickResult(W, 100)
+    local l = ns.Listings(ns.PlainKey(100))
+    eq(l[1].own, true) eq(l[2].own, false) eq(l[2].qty, 20, "yours don't count") eq(l[3].own, false) eq(l[3].qty, 505)
+    eq((ns.CostOf(l, 30)), 20 * 900 + 10 * 1000)
+    W:Check()
+  end)
+
+  test("selling: an unsellable stack doesn't hide the sellable ones", function()
+    local W, ns = Go({ tab = "Selling", bags = { { id = 100, count = 5 }, { id = 100, count = 20 }, { id = 100, count = 7 } } })
+    local real = W.G.C_AuctionHouse.IsSellItemValid
+    W.G.C_AuctionHouse.IsSellItemValid = function(loc, ...) if loc.slotIndex == 1 then return false end return real(loc, ...) end
+    local rows = ns.SellItems("", false)
+    eq(#rows, 1) eq(rows[1].count, 27) eq(rows[1].loc.slotIndex, 2)
+    W:Check()
+  end)
+
+  test("cancelling: a cancel without an answer can be tried again, and the cost is the one at the click", function()
+    local W, ns = Go({ tab = "Cancelling", setup = MyAuctions }) Press(W, "Check for undercuts") W:Advance(3)
+    local before = W.ah.latency
+    W.ah.latency = 1000 Press(W, "Cancel next") W.ah.latency = before
+    W:Advance(20) assert(Button(W.G.AuctionHouseFrame, "Cancel next"), "stuck on cancelling")
+    local r = ns.NextToCancel(ns.CancelRows(ns.Context()))
+    for _, l in ipairs(W.ah.listings) do if l.auctionID == r.id then l.bidder = "Someone" end end
+    local calls = Calls(W)
+    Press(W, "Cancel next") eq(Calls(W), calls, "a bid came in: that costs money, so ask") assert(Button(W.G.AuctionHouseFrame, "costs"))
+    W:Check()
+  end)
+
+  test("selling: no posting without the gold for the deposit", function()
+    local W = Go({ tab = "Selling", bags = Bags(), money = 0 }) PickBag(W, 200)
+    local post = Seek(W.G.AuctionHouseFrame, function(f) return f.__type == "Button" and f.label and (f.label:GetText() or ""):find("Post 1", 1, true) end)
+    eq(post:IsEnabled(), false) W:Check()
+  end)
+
+  test("settings: clicking in and out of an amount doesn't change it", function()
+    local W, ns = Go({ tab = "ForeverHours", db = { settings = { minPrice = 123405 } } })
+    local box = Seek(W.G.AuctionHouseFrame, function(f) return f.__type == "EditBox" and f:GetText():find("12g", 1, true) end)
+    box:SetFocus() box:ClearFocus() W:Advance(0.3)
+    eq(ns.Setting("minPrice"), 123405)
+    eq(ns.ParseMoney("1,234g 50s"), 12345000) eq(ns.ParseMoney("1g 50s"), 15000)
+    W:Check()
+  end)
+
+  test("our tabs are there on the first visit even if Blizzard's window loads late", function()
+    local W = World({ setup = Market }) W.lateFrame = true
+    Start(W, Items(W.ns))
+    W:OpenAH() W:Advance(1)
+    assert(Seek(W.G.AuctionHouseFrame, function(f) return f.line and f.label and f.label:GetText() == "Shopping" end))
+    W:Check()
+  end)
+
   test("our tabs: no button posts, buys or cancels more than one thing per click", function()
     local tried = 0
     for _, tab in ipairs({ "Shopping", "Selling", "Cancelling", "ForeverHours" }) do

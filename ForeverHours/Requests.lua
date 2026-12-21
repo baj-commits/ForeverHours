@@ -28,9 +28,16 @@ local function Step()
   table.remove(queue, 1)
   lastSent = Clock()
   if r.search then searches[#searches + 1] = lastSent end
+  ns.sending = true   -- so our notes of the player's own searches leave this one out (see Events)
   local ok, err = pcall(r.fn)
+  ns.sending = false
   if not ok and r.failed then r.failed(err) end
 end
+
+-- May a post, purchase or cancel be sent now? The auction house drops what comes too soon, and Blizzard's own
+-- buttons wait for the same signal.
+ns.BUSY = "The auction house is busy for a moment. Press again."
+function ns.CanSend() return ns.ahOpen and ns.ServerReady() end
 
 -- group: a name, so a newer search can replace an older one. opts.search = counts as an item search.
 function ns.Request(group, fn, opts)

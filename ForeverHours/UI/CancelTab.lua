@@ -27,9 +27,10 @@ end
 -- Cancelling something that has a bid costs money: that needs a second click.
 local function Cancel(r)
   if not r then return end
-  if guard:Go(r.id, r.cost > 0) then
-    chosen = nil
-    ns.CancelOne(r.id)
+  -- what it costs at this moment: a bid may have come in since the list was made
+  local cost = ns.Ask(C_AuctionHouse.GetCancelCost, r.id) or r.cost
+  if guard:Go(r.id .. "|" .. cost, cost > 0) then
+    if ns.CancelOne(r.id) then chosen = nil end
   else page:refresh({}) end
 end
 
@@ -103,7 +104,7 @@ function page:refresh()
   if (#rows > 0) ~= f.check:IsEnabled() then f.check:SetEnabled(#rows > 0) end
   local nextOne = ns.NextToCancel(rows)
   local function Label(b, r, text, again)
-    local armed = r and guard:IsArmed(r.id)
+    local armed = r and guard:IsArmed(r.id .. "|" .. r.cost)
     b:SetText(armed and ("%s (costs %s)"):format(again, Money(r.cost)) or text)
     b:SetKind(armed and "danger" or b == f.next and "main" or nil)
     local on = r ~= nil and not r.going
@@ -122,6 +123,13 @@ function page:refresh()
       .. (oldest and "  Oldest check: " .. ns.Ago(oldest, ns.Now()) .. "." or "")
   end
   f.info:SetText(text)
+end
+
+-- A cancel that got no answer: offer it again once its time is up.
+function page:tick()
+  local waiting = false
+  for _, r in ipairs(rows) do if r.going then waiting = true end end
+  if waiting then self:refresh() end
 end
 
 function page:open() ns.RequestOwned() end

@@ -443,6 +443,7 @@ local function BuildAuctionHouse(W)
       end
       W.clickCalls = W.clickCalls + 1
       if W.clickCalls > 1 then W.violations[#W.violations + 1] = name .. ": more than one restricted call from one click" end
+      if not AH.ready then W.violations[#W.violations + 1] = name .. " while the auction house says it's busy" end
       AH.calls[#AH.calls + 1] = { name = name, args = { ... }, at = W.now }
       return fn(...)
     end
@@ -567,7 +568,7 @@ local function BuildAuctionHouse(W)
             end
             r.quantity, r.totalNumberOfOwners = r.quantity + l.qty, r.totalNumberOfOwners + 1
             if l.mine then r.numOwnerItems, r.containsOwnerItem = r.numOwnerItems + l.qty, true end
-            if l.mine or l.account then r.containsAccountItem = true end
+            if l.account then r.containsAccountItem = true end   -- your other characters
           end
         end
         table.sort(rows, function(a, b) return a.unitPrice < b.unitPrice end)
@@ -578,7 +579,7 @@ local function BuildAuctionHouse(W)
         for _, l in ipairs(AH.listings) do
           if SameKey(l.itemKey, itemKey) then
             rows[#rows + 1] = { itemKey = l.itemKey, itemLink = l.link, auctionID = l.auctionID, quantity = l.qty, buyoutAmount = l.price, owners = {},
-                                totalNumberOfOwners = 1, timeLeft = 2, containsOwnerItem = l.mine or false, containsAccountItem = l.mine or l.account or false }
+                                totalNumberOfOwners = 1, timeLeft = 2, containsOwnerItem = l.mine or false, containsAccountItem = l.account or false }
           end
         end
         table.sort(rows, function(a, b) return a.buyoutAmount < b.buyoutAmount end)
@@ -694,6 +695,24 @@ local function BuildAuctionHouse(W)
       assert((W.items[s.id].commodity or false) == (name == "PostCommodity"), name .. " used for the wrong kind of item")
       local id, suffix = s.id, s.suffix
       if AH.needsConfirmation then AH.pendingPost = { id = id, suffix = suffix, qty = qty, price = price } return true end
+      if name == "PostItem" and qty > 1 then   -- one auction after another, with its own events
+        Send(name, function()
+          W:Fire("AUCTION_MULTISELL_START", qty)
+          for i = 1, qty do
+            W:After(0.8 * i, function()
+              if not AH.open or AH.multiFail and i > AH.multiFail then return end
+              if i == AH.multiFail then W:Fire("AUCTION_MULTISELL_FAILURE") return end
+              Take(id, suffix, 1)
+              local l = W:AddListing({ id = id, suffix = suffix, qty = 1, price = price, mine = true })
+              AH.owned = Owned()
+              W:Fire("AUCTION_HOUSE_AUCTION_CREATED", l.auctionID)
+              W:Fire("AUCTION_MULTISELL_UPDATE", i, qty)
+              W:Fire("BAG_UPDATE_DELAYED")
+            end)
+          end
+        end, id, duration, qty, price)
+        return false
+      end
       Send(name, function()
         Take(id, suffix, qty)
         local l = W:AddListing({ id = id, suffix = suffix, qty = qty, price = price, mine = true })
@@ -1136,6 +1155,12 @@ function Mock.new(opts)
   end
   function W:OpenAH(neutral)
     W.neutral, W.npc, W.ah.open = neutral or false, true, true
+    if W.lateFrame and not G.AuctionHouseFrame then   -- Blizzard's window loads after our event
+      W:Fire("AUCTION_HOUSE_SHOW")
+      BuildAHFrame(W)
+      G.AuctionHouseFrame:Show()
+      return
+    end
     if not G.AuctionHouseFrame then BuildAHFrame(W) end
     G.AuctionHouseFrame:Show()
     W:Fire("AUCTION_HOUSE_SHOW")

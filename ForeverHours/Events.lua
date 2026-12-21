@@ -5,6 +5,7 @@ local Now, Print = ns.Now, ns.Print
 local On = {}
 
 function On.ADDON_LOADED(name)
+  if name == "Blizzard_AuctionHouseUI" and ns.ahOpen then C_Timer.After(0, ns.AttachTabs) end
   if name ~= ADDON then return end
   if ADDON ~= "ForeverHours" then
     print(ns.Theme.PREFIX .. "this addon is installed in a folder called \"" .. ADDON .. "\". "
@@ -43,7 +44,11 @@ local function HookSearches()
   if C_AuctionHouse.SendBrowseQuery then
     hooksecurefunc(C_AuctionHouse, "SendBrowseQuery", function()
       if not ns.sniperQuerying then ns.lastManualSearch = Now() end
+      ns.OtherSearch()
     end)
+  end
+  for _, name in ipairs({ "SearchForItemKeys", "SearchForFavorites" }) do
+    if C_AuctionHouse[name] then hooksecurefunc(C_AuctionHouse, name, function() ns.OtherSearch() end) end
   end
   local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
   if bar and bar.StartSearch then
@@ -61,9 +66,14 @@ function On.AUCTION_HOUSE_SHOW()
       ns.rulesOverridden and " (set by you)" or ""))
   end
   if C_AuctionHouse.QueryOwnedAuctions then pcall(C_AuctionHouse.QueryOwnedAuctions, {}) end
-  HookSearches()
   ns.Store()
-  if ns.OnAHShow then ns.OnAHShow() end
+  local function Opened()
+    if not ns.ahOpen then return end
+    HookSearches()
+    ns.OnAHShow()
+  end
+  -- the first time, Blizzard's window may be made by this same event, after us
+  if AuctionHouseFrame then Opened() else C_Timer.After(0, Opened) end
 end
 
 function On.AUCTION_HOUSE_CLOSED()
@@ -75,6 +85,8 @@ function On.AUCTION_HOUSE_CLOSED()
   ns.StopCheck()
   ns.DropRequests()
   ns.ResetBuy()
+  ns.DropPending()
+  ns.sell.busy, ns.sell.series = nil, nil
   ns.CleanLadders()
   ns.SaveStore()
   -- back to your own faction's prices once you walk away from Blackwater
@@ -104,6 +116,13 @@ function On.COMMODITY_PURCHASE_FAILED() ns.OnBuyFailed() end
 function On.AUCTION_HOUSE_PURCHASE_COMPLETED(auctionID) ns.OnItemBought(auctionID) end
 function On.AUCTION_HOUSE_AUCTION_CREATED() ns.OnAuctionCreated() end
 function On.AUCTION_CANCELED(auctionID) ns.OnAuctionCanceled(auctionID) end
+function On.AUCTION_MULTISELL_UPDATE(done, total) ns.OnSeriesUpdate(done, total) end
+function On.AUCTION_MULTISELL_FAILURE() ns.OnSeriesFailed() end
+function On.AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED()
+  ns.OnBuyDropped()
+  ns.OnPostDropped()
+  ns.OnCancelDropped()
+end
 function On.AUCTION_HOUSE_POST_ERROR() ns.OnPostFailed() end
 function On.AUCTION_HOUSE_SHOW_ERROR()
   -- the game doesn't say which request it refuses: each of these only reacts if it was waiting for one
