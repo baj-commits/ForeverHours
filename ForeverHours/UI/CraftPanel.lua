@@ -34,8 +34,6 @@ local function Tip(tip) if panel.result then ns.PartLines(tip, panel.result) end
 local function Build(parent)
   panel = K.Box(parent, "window")
   panel:SetHeight(50)
-  panel:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 0, -2)
-  panel:SetPoint("TOPRIGHT", parent, "BOTTOMRIGHT", 0, -2)
   panel:EnableMouse(true)
   local icon = panel:CreateTexture(nil, "ARTWORK")
   icon:SetSize(20, 20) icon:SetPoint("LEFT", 10, 0) icon:SetTexture(ns.ICON)
@@ -56,8 +54,25 @@ local function Build(parent)
   K.Tip(panel, "What it costs to make", nil, Tip)
 end
 
+-- Under the crafting window, or above it when the screen ends there.
+local function Place()
+  local window = ProfessionsFrame
+  local above = (window:GetBottom() or 100) < 54
+  if panel.above == above then return end
+  panel.above = above
+  panel:ClearAllPoints()
+  if above then
+    panel:SetPoint("BOTTOMLEFT", window, "TOPLEFT", 0, 12)   -- clear of the round portrait
+    panel:SetPoint("BOTTOMRIGHT", window, "TOPRIGHT", 0, 12)
+  else
+    panel:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 0, -2)
+    panel:SetPoint("TOPRIGHT", window, "BOTTOMRIGHT", 0, -2)
+  end
+end
+
 function ns.UpdateCraftPanel()
   if not panel or not panel:IsVisible() then return end
+  Place()
   local r = current and ns.JudgeRecipe(current)
   panel.result = r
   if not r then

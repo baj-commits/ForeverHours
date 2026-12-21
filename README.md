@@ -1,6 +1,6 @@
 # ForeverHours — created by Baj
 
-**Current version: 2.0.0-beta** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md) · [CurseForge](https://www.curseforge.com/wow/addons/foreverhours)
+**Current version: 2.0.0** · for WoW Forever (interface 16001) · [Changelog](CHANGELOG.md) · [CurseForge](https://www.curseforge.com/wow/addons/foreverhours)
 
 Make gold on the **World of Warcraft: Forever** auction house. ForeverHours learns your auction house's prices while you play and tells you what to buy, what to sell, and when. Everything runs inside the game, with no apps or websites.
 
@@ -50,6 +50,11 @@ ForeverHours adds four tabs to the auction house window. Blizzard's own tabs kee
 - With the AH open, the sniper searches your starred items first, then valuable ones, one every 3 seconds.
 - It beeps when it finds a new deal (or a cheaper listing of one), and pauses while you use the AH yourself.
 - Optional key binding (Keybindings > AddOns > ForeverHours): one sniper search per key press.
+
+## Crafting
+- A panel under the crafting window shows what the recipe you're looking at costs, what it brings in after the fee, and the profit.
+- With the auction house open too, **Search reagents** looks them all up in one click.
+- Reagents count at the cheaper of buying or making them yourself. Vendor prices are learned when you open a vendor's shop. If a price isn't known, the panel names the item instead of counting it as zero.
 
 ## Selling
 - When you put an item in Blizzard's sell window, ForeverHours suggests a price, what you'll keep, and how fast it should sell.
