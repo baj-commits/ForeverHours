@@ -29,12 +29,13 @@ Cancel.lua
 Recipes.lua
 UI\Format.lua
 UI\Controls.lua
+UI\Native.lua
+UI\Detail.lua
 UI\Rows.lua
 UI\Window.lua
 UI\Tooltip.lua
 UI\SellHelper.lua
 UI\Minimap.lua
-UI\Detail.lua
 UI\AHWindow.lua
 UI\ShopTab.lua
 UI\SellTab.lua

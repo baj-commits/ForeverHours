@@ -14,20 +14,26 @@ ns.GOOD, ns.BAD, ns.WARN, ns.DIM, ns.CYAN = "|cff" .. C.good, "|cff" .. C.bad, "
 local GOLD, SILVER, COPPER = "|cff" .. C.gold, "|cff" .. C.silver, "|cff" .. C.copper
 local GOOD, BAD, WARN, DIM = ns.GOOD, ns.BAD, ns.WARN, ns.DIM
 
--- 12g 34s 5c, coloured, readable at small sizes. Drops copper above 10g and silver above 1000g.
-function ns.Money(c)
+-- 12g 34s 5c. Drops copper above 10g and silver above 1000g.
+local function Amount(c, gold, silver, copper)
   c = floor((c or 0) + 0.5)
   local g, s, cp = floor(c / 10000), floor(c / 100) % 100, c % 100
   local parts = {}
   if g > 0 then
     local gs = tostring(g):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-    parts[#parts + 1] = GOLD .. gs .. "g|r"
+    parts[#parts + 1] = gold:format(gs)
   end
-  if s > 0 and g < 1000 then parts[#parts + 1] = SILVER .. s .. "s|r" end
-  if (cp > 0 and g < 10) or #parts == 0 then parts[#parts + 1] = COPPER .. cp .. "c|r" end
+  if s > 0 and g < 1000 then parts[#parts + 1] = silver:format(s) end
+  if (cp > 0 and g < 10) or #parts == 0 then parts[#parts + 1] = copper:format(cp) end
   return table.concat(parts, " ")
 end
+-- in coloured letters, readable at small sizes
+function ns.Money(c) return Amount(c, GOLD .. "%sg|r", SILVER .. "%ds|r", COPPER .. "%dc|r") end
 local Money = ns.Money
+-- with the game's coin pictures, for our pages inside Blizzard's window
+function ns.CoinIcon(coin) return "|A:coin-" .. coin .. ":12:12|a" end
+local COINS = { "%s" .. ns.CoinIcon("gold"), "%d" .. ns.CoinIcon("silver"), "%d" .. ns.CoinIcon("copper") }
+function ns.Coins(c) return Amount(c, COINS[1], COINS[2], COINS[3]) end
 
 function ns.Pct(p)  -- 88 -> "-12%", 109 -> "+9%"
   local d = p - 100

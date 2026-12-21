@@ -4,8 +4,11 @@ local _, ns = ...
 local floor, format, max, min = math.floor, string.format, math.max, math.min
 local GOOD, WARN, DIM = ns.GOOD, ns.WARN, ns.DIM
 local Money, K, T = ns.Money, ns.UI, ns.Theme
-local W, H = 740, 560
-local ROW_H, ROWS = ns.ROW_H, 7
+local ROW_H, ROWS = ns.ROW_H, 8
+-- header, two lines of notes, the rows, footer
+local HEAD, NOTES = 72, 42
+local W, H = 740, HEAD + NOTES + ROWS * ROW_H + 8 + ns.Theme.space.bar
+local MIN_EMPTY = 3   -- rows of empty space before the item below the list gets it
 
 local frame, tabs, list, offset, rows = nil, nil, {}, 0, {}
 local active
@@ -52,6 +55,7 @@ end
 
 -------------------------------------------------------------------- content
 local statusLogo
+local detail, lookAt   -- the area under a short list, and the item it shows
 local notesText, headerSub, statusText, emptyText, scanBtn, snipeBtn, scrollBar, view
 
 local INTRO = {
@@ -73,6 +77,14 @@ local function HelpBody(sum, ctx)
   add("Items learned", format("%d  ·  %d hours of prices over %d days", ns.ItemCount(), sum.hours, sum.days))
   L[#L + 1] = " "
   L[#L + 1] = (ns.GettingStarted(sum, now))
+  L[#L + 1] = " "
+  L[#L + 1] = T.Color("text", "What the tabs tell you")
+  for _, t in ipairs({ { "Right now", "the best things to do at this moment" }, { "Deals", "listings to buy and resell for a profit" },
+    { "Shopping list", "when your starred items are cheap" }, { "My Bags", "what to post, for how much, and what to give a vendor" },
+    { "Crafting", "which of your recipes pay best" }, { "Farming", "what's worth gathering, and when to sell it" } }) do
+    L[#L + 1] = format("%s  %s%s|r", T.Color("accent", t[1]), DIM, t[2])
+  end
+  L[#L + 1] = DIM .. "To shop, sell and cancel, use the ForeverHours tabs on the auction house itself.|r"
   L[#L + 1] = " "
   L[#L + 1] = format("%sThe bar under items is the next 24 hours:|r %s%s,|r %s%s. Hours are your local time.|r", DIM,
     T.Color("cheap", "blue = cheap"), DIM, T.Color("dear", "orange = pricey"), DIM)
@@ -115,6 +127,39 @@ local function UpdateBar()
 end
 ns.On("scan", UpdateBar)
 
+-- Under a short list: one item's last 14 days, best hours and normal price. It follows the mouse.
+local function PaintDetail(now, stats)
+  local free = ROWS - #list
+  local r
+  for _, row in ipairs(list) do if row.id == lookAt then r = row end end
+  r = r or list[1]
+  local on = r ~= nil and active ~= "help" and free >= MIN_EMPTY
+  detail:SetShown(on)
+  if not on then return end
+  local tall = free * ROW_H - 8
+  if detail:GetHeight() ~= tall then detail:SetHeight(tall) detail.chart:Tall(tall - 34) end
+  local s = stats[r.id]
+  local name, _, col = ns.ItemData(r.id)
+  detail.name:SetText(name)
+  if col then detail.name:SetTextColor(col.r, col.g, col.b) else K.TextColor(detail.name, "text") end
+  detail.chart:Set(r.id, s)
+  local pat, vendor = s and ns.Pattern(s), ns.VendorPrice(r.id) or 0
+  local known = s and s.nobs >= ns.MIN_OBS_FOR_USUAL
+  local facts = {
+    known and Money(ns.RefPrice(s)) or DIM .. "not enough data yet|r",
+    s and s.turn and (s.turn == 0 and "hardly any" or "~" .. ns.Count(s.turn)) or DIM .. "not known yet|r",
+    pat and pat.gapPct >= 3 and ns.HourText(pat.lowH, now) .. "  " .. Money(pat.lowPrice) or DIM .. (pat and "same all day" or "still learning") .. "|r",
+    pat and pat.gapPct >= 3 and ns.HourText(pat.highH, now) .. "  " .. Money(pat.highPrice) or DIM .. (pat and "same all day" or "still learning") .. "|r",
+    vendor > 0 and Money(vendor) or DIM .. "nothing|r",
+  }
+  for i, text in ipairs(facts) do detail.facts[i]:SetText(text) end
+end
+function ns.LookAt(r)
+  if not detail or lookAt == r.id then return end
+  lookAt = r.id
+  PaintDetail(ns.Now(), ns.ReadyStats())
+end
+
 -- The rows on screen, from the current list.
 local function PaintRows(now)
   local maxOff = max(0, #list - ROWS)
@@ -125,6 +170,7 @@ local function PaintRows(now)
   local stats = ns.Warm(ids) and ns.GetStats() or ns.ReadyStats()
   ns.waitingItems = false
   for i = 1, ROWS do ns.FillRow(rows[i], list[offset + i], now, stats, active) end
+  PaintDetail(now, stats)
   view.total, view.offset = #list, offset
   scrollBar:Update()
 end
@@ -205,11 +251,11 @@ function ns.Refresh()
   elseif active == "flip" then intro = format(intro, ctx.cutPct) end
   local lines = {}
   if intro ~= "" then lines[1] = intro end
-  if active ~= "help" and active ~= "deals" and notes[1] then lines[#lines + 1] = WARN .. notes[1] .. "|r" end
+  if busy and lines[1] then lines[1] = lines[1] .. "  (updating prices...)" end
+  -- one more line at most: what matters most
   if active == "now" and ctx.scannedAt and now - ctx.scannedAt > 3600 then
-    lines[#lines + 1] = WARN .. format("Your last scan was %s. Scan again for advice you can count on.", ns.Ago(ctx.scannedAt, now)) .. "|r"
-  end
-  if busy then lines[#lines + 1] = DIM .. "updating prices...|r" end
+    lines[2] = WARN .. format("Your last scan was %s. Scan again for advice you can count on.", ns.Ago(ctx.scannedAt, now)) .. "|r"
+  elseif active ~= "help" and active ~= "deals" and notes[1] then lines[2] = WARN .. notes[1] .. "|r" end
   notesText:SetText(table.concat(lines, "\n"))
 
   tabs:Update(active, not ns.Setting("advanced") and { flip = true } or nil)
@@ -276,7 +322,7 @@ local function Build()
   frame.bg = K.Tex(frame, "BACKGROUND", "window")
   frame.bg:SetAllPoints()
   local head = K.Tex(frame, "BORDER", "panel")
-  head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT") head:SetHeight(72)
+  head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT") head:SetHeight(HEAD)
   K.Border(frame)
 
   local logo = frame:CreateTexture(nil, "ARTWORK")
@@ -305,16 +351,16 @@ local function Build()
   frame.count:SetPoint("TOPRIGHT", -16, -52)
 
   notesText = K.Font(frame, "small", "muted")
-  notesText:SetPoint("TOPLEFT", 16, -82)
-  notesText:SetPoint("TOPRIGHT", -16, -82)
+  notesText:SetPoint("TOPLEFT", 16, -HEAD - 6)
+  notesText:SetPoint("TOPRIGHT", -16, -HEAD - 6)
   notesText:SetSpacing(3)
-  notesText:SetHeight(44)
-  notesText:SetMaxLines(3)
-  notesText:SetJustifyV("TOP")
+  notesText:SetHeight(NOTES - 10)
+  notesText:SetMaxLines(2)
+  notesText:SetJustifyV("MIDDLE")
 
   local body = CreateFrame("Frame", nil, frame)
-  body:SetPoint("TOPLEFT", 8, -132)
-  body:SetPoint("TOPRIGHT", -16, -132)
+  body:SetPoint("TOPLEFT", 8, -HEAD - NOTES)
+  body:SetPoint("TOPRIGHT", -16, -HEAD - NOTES)
   body:SetHeight(ROWS * ROW_H)
   body:EnableMouseWheel(true)
   body:SetScript("OnMouseWheel", function(_, delta)
@@ -329,15 +375,32 @@ local function Build()
   scrollBar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
   scrollBar:SetHeight(ROWS * ROW_H)
 
+  detail = K.Box(body, "panel")
+  detail:SetPoint("BOTTOMLEFT", 0, 0) detail:SetPoint("BOTTOMRIGHT", 0, 0)
+  detail:SetHeight(1)
+  detail.name = K.Line(detail, "title")
+  detail.name:SetPoint("TOPLEFT", 12, -8) detail.name:SetWidth(440)
+  detail.chart = ns.ItemChart(detail, 456)
+  detail.chart:SetPoint("TOPLEFT", 12, -28)
+  detail.facts = {}
+  for i, text in ipairs({ "Normal price", "Sell a day", "Cheapest", "Priciest", "Vendor pays" }) do
+    local l = K.Font(detail, "small", "muted")
+    l:SetPoint("TOPLEFT", 486, -10 - i * 19) l:SetText(text)
+    local v = K.Line(detail, "small", "text")
+    v:SetPoint("TOPLEFT", 566, -10 - i * 19) v:SetPoint("TOPRIGHT", -10, -10 - i * 19)
+    detail.facts[i] = v
+  end
+  detail:Hide()
+
   statusLogo = body:CreateTexture(nil, "ARTWORK")
   statusLogo:SetSize(128, 128)
-  statusLogo:SetPoint("TOPRIGHT", -12, -4)
+  statusLogo:SetPoint("TOPRIGHT", -12, NOTES - 14)   -- Help has no notes above it
   statusLogo:SetTexture(ns.LOGO)
   statusLogo:Hide()
   statusText = K.Font(body, "small")
-  statusText:SetPoint("TOPLEFT", 10, -4)
-  statusText:SetPoint("TOPRIGHT", -150, -4)
-  statusText:SetSpacing(3)
+  statusText:SetPoint("TOPLEFT", 10, NOTES - 14)
+  statusText:SetPoint("TOPRIGHT", -150, NOTES - 14)
+  statusText:SetSpacing(5)
   statusText:Hide()
 
   emptyText = K.Font(body, "title", "muted", "CENTER")

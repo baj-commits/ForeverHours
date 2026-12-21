@@ -17,6 +17,8 @@ T.colors = {
   border  = "2a3441",
   text    = "e6edf3",
   muted   = "8a93a3",
+  label   = "8a93a3",   -- what a field or column is called
+  title   = "ffd100",   -- the game's own yellow
   faint   = "5b6472",   -- switched-off controls and empty stars only: not for reading
   accent  = "4fc3f7",   -- selected tab, main button, focus, key highlights
   onAccent = "071018",  -- text on a filled accent button
@@ -34,16 +36,24 @@ T.colors = {
   copper  = "e0975a",
 }
 
+-- The same names inside Blizzard's auction house window, where our pages follow its look: white text, yellow
+-- labels, dark stone. A name that isn't here keeps the colour above.
+T.blizzard = {
+  window = "1c1a18", panel = "24211e", input = "0b0a09", hover = "3a3228", selected = "3f3417", stripe = "141210", border = "6e6250",
+  text = "ffffff", muted = "b8b0a4", label = "ffd100", faint = "7f7a72", cheap = "66b0f0", accent = "ffd100", onAccent = "1a1206",
+}
+
 T.size = { tiny = 10, small = 11, normal = 12, title = 13, big = 14, huge = 17 }
 T.space = { pad = 12, gap = 8, tight = 4, row = 24, button = 24, input = 22, header = 22, tab = 28, bar = 40, scroll = 6 }
 T.shadow = 0.8
 
-local rgb = {}
--- red, green, blue from 0 to 1
-function T.RGB(name)
+local ours, theirs = {}, {}
+-- red, green, blue from 0 to 1; native = as used inside Blizzard's window
+function T.RGB(name, native)
+  local rgb = native and theirs or ours
   local c = rgb[name]
   if not c then
-    local hex = T.colors[name] or error("no colour called " .. tostring(name), 2)
+    local hex = native and T.blizzard[name] or T.colors[name] or error("no colour called " .. tostring(name), 2)
     c = { tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255 }
     rgb[name] = c
   end
@@ -64,10 +74,10 @@ function T.Mix(a, b, t)
 end
 
 -- Contrast between two colours as WCAG defines it (4.5 or more reads well).
-function T.Contrast(a, b)
+function T.Contrast(a, b, native)
   local function Lum(name)
     local l = {}
-    for i, v in ipairs({ T.RGB(name) }) do l[i] = v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
+    for i, v in ipairs({ T.RGB(name, native) }) do l[i] = v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4 end
     return 0.2126 * l[1] + 0.7152 * l[2] + 0.0722 * l[3]
   end
   local x, y = Lum(a), Lum(b)

@@ -22,20 +22,22 @@ Make gold on the **World of Warcraft: Forever** auction house. ForeverHours lear
 - Each auction house is its own market with its own prices.
 
 ## On the auction house
-ForeverHours adds four tabs to the auction house window. Blizzard's own tabs keep working, and you can hide ours on the last one.
+ForeverHours adds four tabs to the auction house window. Their pages sit inside Blizzard's window and use its look. Blizzard's own tabs keep working, and you can hide ours on the last one.
 
 | Tab | What you do there |
 |---|---|
 | **Shopping** | Search by name with filters, or search a whole shopping list with one click. Each result says how its price compares with normal and whether to buy now or wait. Click one for price history, best hours and listings, and to buy. |
 | **Selling** | Pick an item from your bags. See a suggested price with the reason, the listings to beat, the fee, the deposit, what you'll keep and how long it should take to sell. |
-| **Cancelling** | Check your auctions for undercuts, then cancel them one click at a time. It says when leaving one up is the better choice. |
-| **ForeverHours** | Full scan, what has been learned, and all settings. |
+| **Cancelling** | Check your auctions for undercuts, then cancel them one click at a time. It says when leaving one up is the better choice. Click one to see its price history and what's listed ahead of it. |
+| **ForeverHours** | Full scan, what has been learned, all settings, and a button that opens our own window. |
 
 - Your stars are the first shopping list. The **...** button makes, renames, moves, deletes, imports and exports lists.
 - Right-click a column title to show or hide columns, click it to sort.
 - Posting too cheaply, or buying far above normal, takes a second click.
 
 ## Our own window (`/fh`)
+For planning anywhere, away from the auction house too. It only opens when you ask: `/fh`, the minimap icon, or the button on our last auction house tab. If you'd like it to open together with the auction house, switch on **Open our window automatically** there.
+
 | Tab | What it shows |
 |---|---|
 | **Right now** | The best few things to buy, sell, cancel, craft or farm at this moment, and why. |

@@ -25,8 +25,8 @@ ns.DEFAULTS = {
   recordFloor = 20,   -- don't record history for items whose lowest price is under this (copper)
   sound = true,       -- play a sound when a sniper search finds a new deal
   tooltip = true,
-  openWithAH = true,  -- open (docked beside the AH) when you open the auction house
-  dock = true,
+  openWithAH = false, -- open our window by itself when you open the auction house
+  dock = true,        -- put it beside the auction house when it is opened there
   advanced = false,   -- show the Flip tab and the settings in Help
   auctionator = true, -- use Auctionator's saved prices for items ForeverHours hasn't seen enough
   undercutMode = "step",  -- "step" (one copper), "percent", "fixed" or "match"
@@ -447,7 +447,7 @@ function ns.ToggleWatch(id)
 end
 
 -------------------------------------------------------------------- saved data
-ns.DB_VERSION = 5
+ns.DB_VERSION = 6
 
 -- Upgrade saved data from any earlier version, one step at a time.
 function ns.OpenDB(db)
@@ -480,6 +480,7 @@ function ns.OpenDB(db)
     v = 4
   end
   if v < 5 then v = 5 end   -- 2.0.0: lists, columns, hidden items (all start empty)
+  if v < 6 then db.settings.openWithAH = nil v = 6 end   -- 2.0.0: our window no longer opens by itself, unless asked to from now on
   -- the first list is the starred items; its exact items are db.watch
   if not db.lists[1] then db.lists[1] = { name = "Starred items", items = {} } end
   for _, list in ipairs(db.lists) do list.items = list.items or {} end

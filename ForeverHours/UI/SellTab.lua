@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local K, T = ns.UI, ns.Theme
-local Money = ns.Money
+local Money = ns.Coins
 local max, min = math.max, math.min
 
 local page = { depends = { bags = true, warm = true, sell = true, prices = true, settings = true, house = true, mine = true } }
@@ -39,13 +39,10 @@ local function Pick(b)
 end
 
 local function BuildBags(parent)
-  local box = K.Box(parent, "panel")
-  box:SetWidth(262)
-  box:SetPoint("TOPLEFT") box:SetPoint("BOTTOMLEFT")
-  f.filter = K.Input(box, 246, "Filter your bags")
-  f.filter:SetPoint("TOPLEFT", 8, -8)
+  f.filter = K.Input(parent, 220, "Filter your bags")
+  f.filter:SetPoint("TOPLEFT", 66, 0)
   f.filter.OnEdit = function() page:refresh({ bags = true }) end
-  f.bags = K.Table(box, {
+  f.bags = K.Table(parent, {
     id = "bags",
     columns = {
       { key = "name", title = "Item", flex = true, width = 90, fixed = true, text = function(r) return (r.hidden and T.Color("muted", "(hidden) ")
@@ -53,11 +50,11 @@ local function BuildBags(parent)
         sort = function(r) return r.name end, item = function(r) return ns.ItemLook(r.icon, r.quality) end },
       { key = "count", title = "Have", width = 40, justify = "RIGHT", text = function(r) return r.count end,
         sort = function(r) return r.count end, descFirst = true },
-      { key = "price", title = "Post at", width = 78, justify = "RIGHT", text = function(r) return r.price and Money(r.price) or T.Color("muted", "?") end,
+      { key = "price", title = "Post at", width = 88, justify = "RIGHT", text = function(r) return r.price and Money(r.price) or T.Color("muted", "?") end,
         sort = function(r) return r.price end, descFirst = true },
-      { key = "total", title = "Together", width = 78, justify = "RIGHT", off = true, text = function(r) return r.total and Money(r.total) or "" end,
+      { key = "total", title = "Together", width = 88, justify = "RIGHT", off = true, text = function(r) return r.total and Money(r.total) or "" end,
         sort = function(r) return r.total end, descFirst = true },
-      { key = "vendor", title = "Vendor", width = 70, justify = "RIGHT", off = true, text = function(r) return r.vendor > 0 and Money(r.vendor) or "" end,
+      { key = "vendor", title = "Vendor", width = 88, justify = "RIGHT", off = true, text = function(r) return r.vendor > 0 and Money(r.vendor) or "" end,
         sort = function(r) return r.vendor end },
     },
     empty = "Nothing in your bags that can be sold here.",
@@ -70,10 +67,11 @@ local function BuildBags(parent)
       else Pick(r) end
     end,
   })
-  f.bags:SetPoint("TOPLEFT", 8, -38)
-  f.bags:SetPoint("BOTTOMRIGHT", -8, 34)
-  f.hiddenBox = K.Check(box, "Show hidden", function() return showHidden end, function(v) showHidden = v page:refresh({ bags = true }) end)
-  f.hiddenBox:SetPoint("BOTTOMLEFT", 8, 9)
+  f.bags:SetPoint("TOPLEFT", 0, -32)
+  f.bags:SetPoint("BOTTOMLEFT", 0, 24)
+  f.bags:SetWidth(286)
+  f.hiddenBox = K.Check(parent, "Show hidden", function() return showHidden end, function(v) showHidden = v page:refresh({ bags = true }) end)
+  f.hiddenBox:SetPoint("BOTTOMLEFT", 0, 0)
   f.hiddenBox:SetWidth(150)
   K.Tip(f.hiddenBox, "Hidden items", "Right-click an item to hide it here, or to show it again.")
 end
@@ -97,7 +95,7 @@ local function PostClick()
 end
 
 local function Line(parent, y, label)
-  local l = K.Font(parent, "small", "muted")
+  local l = K.Font(parent, "small", "label")
   l:SetPoint("TOPLEFT", 12, y - 5)
   l:SetText(label)
   return l
@@ -105,7 +103,7 @@ end
 
 local function BuildForm(parent)
   local box = K.Box(parent, "panel")
-  box:SetPoint("TOPLEFT", 270, 0) box:SetPoint("TOPRIGHT")
+  box:SetPoint("TOPLEFT", 294, 0) box:SetPoint("TOPRIGHT")
   box:SetHeight(292)
   f.form = box
   f.icon = box:CreateTexture(nil, "ARTWORK")
@@ -126,9 +124,9 @@ local function BuildForm(parent)
 
   Line(box, -86, "Price each")
   f.price = K.MoneyInput(box)
-  f.price:SetPoint("TOPLEFT", 100, -84)
+  f.price:SetPoint("TOPLEFT", 105, -84)
   f.price.OnEdit = function() edited = true Edited() page:refresh({}) end
-  f.rule = K.Dropdown(box, 176, function()
+  f.rule = K.Dropdown(box, 152, function()
     return { { "step", ns.PriceStep() == 100 and "Undercut by 1 silver" or "Undercut by 1 copper" },
       { "percent", ("Undercut by %d%%"):format(ns.Setting("undercutPct")) },
       { "fixed", "Undercut by " .. Money(ns.Setting("undercutFixed")) }, { "match", "Match the lowest" } }
@@ -138,14 +136,14 @@ local function BuildForm(parent)
 
   Line(box, -116, "Quantity")
   f.qty = K.Number(box, 62)
-  f.qty:SetPoint("TOPLEFT", 100, -114)
+  f.qty:SetPoint("TOPLEFT", 105, -114)
   f.qty.OnEdit = function() Edited() page:refresh({}) end
   f.max = K.Button(box, 74, "All")
   f.max:SetHeight(22)
   f.max:SetPoint("LEFT", f.qty, "RIGHT", 6, 0)
   f.max:SetScript("OnClick", function() if ns.sell.item then f.qty:Set(tostring(ns.sell.item.max)) Edited() page:refresh({}) end end)
   f.qtyNote = K.Line(box, "small", "muted")
-  f.qtyNote:SetPoint("LEFT", f.max, "RIGHT", 8, 0) f.qtyNote:SetWidth(244)
+  f.qtyNote:SetPoint("LEFT", f.max, "RIGHT", 8, 0) f.qtyNote:SetPoint("RIGHT", box, "RIGHT", -12, 0)
 
   Line(box, -146, "Duration")
   f.duration = K.Dropdown(box, 142, function() return DURATIONS end, ns.SellDuration, function(v)
@@ -157,11 +155,11 @@ local function BuildForm(parent)
   line:SetPoint("TOPLEFT", 12, -174) line:SetPoint("TOPRIGHT", -12, -174) line:SetHeight(1)
   f.sums = {}
   for i, s in ipairs({ { "keep", "You keep" }, { "fee", "Auction fee" }, { "deposit", "Deposit" }, { "days", "Sells" } }) do
-    local x = 12 + (i - 1) * 122
-    local l = K.Font(box, "tiny", "muted")
+    local x = 12 + (i - 1) * 118
+    local l = K.Font(box, "tiny", "label")
     l:SetPoint("TOPLEFT", x, -182) l:SetText(s[2])
     local v = K.Line(box, "normal")
-    v:SetPoint("TOPLEFT", x, -196) v:SetWidth(118)
+    v:SetPoint("TOPLEFT", x, -196) v:SetWidth(114)
     f.sums[s[1]] = v
   end
   f.warn = K.Font(box, "small", "warn")
@@ -180,20 +178,20 @@ end
 
 local function BuildMarket(parent)
   local box = K.Box(parent, "panel")
-  box:SetPoint("TOPLEFT", 270, -300) box:SetPoint("BOTTOMRIGHT")
+  box:SetPoint("TOPLEFT", 294, -300) box:SetPoint("BOTTOMRIGHT")
   f.market = box
   f.chart = ns.ItemChart(box, 264)
   f.chart:SetPoint("TOPLEFT", 10, -26)
-  local a = K.Font(box, "small", "muted")
+  local a = K.Font(box, "small", "label")
   a:SetPoint("TOPLEFT", 10, -8) a:SetText("Lowest price, last 14 days")
-  local b = K.Font(box, "small", "muted")
+  local b = K.Font(box, "small", "label")
   b:SetPoint("TOPLEFT", 284, -8) b:SetText("For sale now (click to match)")
   f.offers = K.Table(box, {
     id = "sellOffers", row = 18,
     columns = {
       { key = "unit", title = "Each", flex = true, justify = "RIGHT", fixed = true, text = function(r) return Money(r.unit) end },
-      { key = "qty", title = "Listed", width = 56, justify = "RIGHT", fixed = true, text = function(r) return r.qty end },
-      { key = "own", title = "", width = 44, fixed = true, text = function(r) return r.own and T.Color("accent", "yours") or "" end },
+      { key = "qty", title = "Listed", width = 48, justify = "RIGHT", fixed = true, text = function(r) return r.qty end },
+      { key = "own", title = "", width = 38, fixed = true, text = function(r) return r.own and T.Color("title", "yours") or "" end },
     },
     empty = function() return ns.sell.item and (listings.loaded and "None for sale." or "Loading...") or "" end,
     click = function(r) edited = true f.price:Set(r.unit) Edited() page:refresh({}) end,

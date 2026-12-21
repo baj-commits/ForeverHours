@@ -89,7 +89,7 @@ function ns.SaleSummary(item, price, qty, duration, ctx)
   return {
     total = total, fee = fee, keep = total - fee, deposit = floor(depEach * qty + 0.5), depositEstimate = estimate,
     days = ns.DaysToSell(s, ns.UnitsAhead(ns.LadderFor(item.key), price), qty),
-    warnings = ns.PostWarnings(price, s, item.vendor, ctx, ns.Money), stats = s,
+    warnings = ns.PostWarnings(price, s, item.vendor, ctx, ns.Coins), stats = s,
   }
 end
 
@@ -151,7 +151,7 @@ end
 
 local function Posted()
   local key = sell.last.key
-  sell.note, sell.noteColor = ("Posted %d x %s at %s each."):format(sell.last.qty, sell.last.name or "item", ns.Money(sell.last.price)), "good"
+  sell.note, sell.noteColor = ("Posted %d x %s at %s each."):format(sell.last.qty, sell.last.name or "item", ns.Coins(sell.last.price)), "good"
   sell.busy, sell.last, sell.series = nil, nil, nil
   ns.Emit("posted", key)
 end

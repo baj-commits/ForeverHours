@@ -6,6 +6,19 @@ The offline tests check the maths, the rules (one click, one action) and a simul
 
 Everything under 2.0.0-beta and 1.3.0 below still applies. The new parts:
 
+### Our tabs inside Blizzard's window
+- [ ] Open the auction house. Nothing of ours pops up: you only see Blizzard's window with four extra tabs, and nothing hangs under it.
+- [ ] Click each of our tabs. The page looks like Blizzard's: same stone, red buttons, list style, coin pictures. The round portrait, title, close button and your gold stay visible and nothing covers them.
+- [ ] No part of Blizzard's page shows through ours, also not near the edges or at the bottom beside your gold. Please send a screenshot of each tab.
+- [ ] Our tabs are the same height and style as Blizzard's, and sit on the same line. With Auctionator on, they're in a row of their own underneath.
+- [ ] Go back and forth between ours and Blizzard's **Buy**, **Sell** and **Auctions**. The title changes each time, and the tab you were on can be clicked again.
+- [ ] Press Escape on one of our tabs: the auction house closes. Open it again: it starts on Blizzard's own page.
+- [ ] Drop-down menus, tick boxes, scrollbars and the filter window look like the game's and are easy to read.
+- [ ] **ForeverHours** tab: **Open the ForeverHours window** opens the separate window, and closes it again.
+- [ ] Switch on **Open our window automatically** and reopen the auction house: now the window comes along. Switch it off again.
+- [ ] `/fh` away from the auction house: the dark window. Point at rows of a short list: the area below follows the mouse.
+- [ ] **Cancelling**: click different auctions. The area below shows the right item.
+
 ### Right now
 - [ ] `/fh` opens on **Right now**. The advice makes sense for your character, and matches what the other tabs say.
 - [ ] Come back hours after your last scan: a line says how old it is.

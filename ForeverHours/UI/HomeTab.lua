@@ -21,8 +21,9 @@ local LEFT = {
   { "check", "Shopping", "tabShop" }, { "check", "Selling", "tabSell" }, { "check", "Cancelling", "tabCancel" },
   { "check", "ForeverHours", "tabHome", "This tab. Type /fh tabs to get it back." },
   { "head", "Windows and sounds" },
-  { "check", "Open our window with the auction house", "openWithAH" },
-  { "check", "Dock it beside the auction house", "dock" },
+  { "check", "Open our window automatically", "openWithAH",
+    "Shows the separate ForeverHours window each time you open the auction house. Off by default." },
+  { "check", "Dock it beside the auction house", "dock", "Where the separate window goes when you open it at the auction house." },
   { "check", "Prices in item tooltips", "tooltip" },
   { "check", "Sound for new sniper deals", "sound" },
   { "minimap" },
@@ -67,7 +68,7 @@ local function AddControl(parent, d, x, y, width)
     l:SetText(text)
   end
   if kind == "head" then
-    local h = K.Font(parent, "small", "accent")
+    local h = K.Font(parent, "normal", "accent")
     h:SetPoint("TOPLEFT", x, y - 6)
     h:SetText(d[2])
     return 24
@@ -145,9 +146,15 @@ end
 
 -------------------------------------------------------------------- the page
 function page:build(parent)
+  f.house = K.Line(parent, "title", "text")
+  f.house:SetPoint("TOPLEFT", 62, -7) f.house:SetWidth(400)
+  f.window = K.Button(parent, 190, "Open the ForeverHours window")
+  f.window:SetPoint("TOPRIGHT", 0, -2)
+  f.window:SetScript("OnClick", function() ns.Toggle() end)
+  K.Tip(f.window, "ForeverHours window", "Deals, crafting, farming and what to do right now. Works anywhere: type /fh.")
   local box = K.Box(parent, "panel")
   box:SetWidth(250)
-  box:SetPoint("TOPLEFT") box:SetPoint("BOTTOMLEFT")
+  box:SetPoint("TOPLEFT", 0, -32) box:SetPoint("BOTTOMLEFT")
   local h = K.Font(box, "big")
   h:SetPoint("TOPLEFT", 14, -12) h:SetText("Full scan")
   f.about = K.Font(box, "small", "muted")
@@ -156,7 +163,7 @@ function page:build(parent)
   f.scan = K.Button(box, 222, "Scan", "main")
   f.scan:SetPoint("TOPLEFT", 14, -84)
   f.scan:SetScript("OnClick", ns.StartScan)
-  f.back = K.Box(box, "input")
+  f.back = K.Box(box, "input", "thin")
   f.back:SetPoint("TOPLEFT", 14, -114) f.back:SetSize(222, 8)
   f.fill = K.Tex(f.back, "ARTWORK", "accent")
   f.fill:SetPoint("TOPLEFT", 1, -1) f.fill:SetPoint("BOTTOMLEFT", 1, 1)
@@ -179,7 +186,7 @@ function page:build(parent)
   end)
 
   local set = K.Box(parent, "panel")
-  set:SetPoint("TOPLEFT", 258, 0) set:SetPoint("BOTTOMRIGHT")
+  set:SetPoint("TOPLEFT", 258, -32) set:SetPoint("BOTTOMRIGHT")
   for i, list in ipairs({ LEFT, RIGHT }) do
     local y = -8
     for _, d in ipairs(list) do y = y - AddControl(set, d, i == 1 and 14 or 268, y, i == 1 and 236 or 240) end
@@ -213,7 +220,8 @@ function page:refresh()
   local now, st = ns.Now(), ns.Store()
   local sum = st:Summary(now)
   local scans = st.house.fullScans
-  local lines = { ns.HouseName(), "", Count(ns.ItemCount(), "item"),
+  f.house:SetText(ns.HouseName())
+  local lines = { Count(ns.ItemCount(), "item"),
     ("Prices from %s over %s"):format(Count(sum.hours, "hour"), Count(sum.days, "day")), Count(sum.fullScans, "full scan") .. " in 14 days",
     "Last full scan: " .. (scans[#scans] and ns.Ago(scans[#scans], now) or "never") }
   local notes = ns.HistoryNotes(sum)

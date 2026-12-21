@@ -1,5 +1,7 @@
--- ForeverHours: buttons, inputs, menus, tables and charts in the addon's own look. Created by Baj.
+-- ForeverHours: buttons, inputs, menus, tables and charts. Created by Baj.
 -- All colours and sizes come from Theme.lua. Nothing here knows about auctions.
+-- They have the addon's own look, except inside a frame with .native set: there they look like Blizzard's
+-- (see Native.lua). What's made inside a native frame is native too.
 local _, ns = ...
 
 local T = ns.Theme
@@ -8,29 +10,37 @@ local K = {}
 ns.UI = K
 
 -------------------------------------------------------------------- basics
+function K.New(kind, parent, template)
+  local f = CreateFrame(kind, nil, parent, template)
+  f.native = parent.native
+  return f
+end
+
 function K.Tex(parent, layer, color, alpha)
   local t = parent:CreateTexture(nil, layer)
-  local r, g, b = T.RGB(color)
+  t.native = parent.native
+  local r, g, b = T.RGB(color, t.native)
   t:SetColorTexture(r, g, b, alpha or 1)
   return t
 end
 
 function K.Paint(tex, color, alpha)
-  local r, g, b = T.RGB(color)
+  local r, g, b = T.RGB(color, tex.native)
   tex:SetColorTexture(r, g, b, alpha or 1)
 end
 
 function K.Font(parent, size, color, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY")
+  fs.native = parent.native
   fs:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", T.size[size or "normal"], "")
   fs:SetShadowOffset(1, -1)
   fs:SetShadowColor(0, 0, 0, T.shadow)
   fs:SetJustifyH(justify or "LEFT")
-  fs:SetTextColor(T.RGB(color or "text"))
+  fs:SetTextColor(T.RGB(color or "text", fs.native))
   return fs
 end
 
-function K.TextColor(fs, color) fs:SetTextColor(T.RGB(color)) end
+function K.TextColor(fs, color) fs:SetTextColor(T.RGB(color, fs.native)) end
 
 -- One line of text that ends in "..." when it doesn't fit.
 function K.Line(parent, size, color, justify)
@@ -85,12 +95,14 @@ local function ResizeBorders() for frame, b in pairs(borders) do SizeBorder(fram
 watcher:SetScript("OnEvent", ResizeBorders)
 K.ResizeBorders = ResizeBorders
 
--- A filled box with a border.
-function K.Box(parent, color, border)
-  local f = CreateFrame("Frame", nil, parent)
+-- A filled box with a border. look: see Native.lua. native = in Blizzard's look although the parent isn't ours.
+function K.Box(parent, color, look, native)
+  local f = K.New("Frame", parent)
+  if native then f.native = true end
+  if f.native then K.Native.Box(f, color or "panel", look) return f end
   f.bg = K.Tex(f, "BACKGROUND", color or "panel")
   f.bg:SetAllPoints()
-  if border ~= false then f.border = K.Border(f, border) end
+  f.border = K.Border(f)
   return f
 end
 
@@ -125,6 +137,7 @@ end
 -------------------------------------------------------------------- buttons
 -- kind: nil = quiet, "main" = filled cyan (one per screen), "danger" = red, "bare" = text only
 function K.Button(parent, width, text, kind)
+  if parent.native then return K.Native.Button(parent, width, text, kind) end
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, T.space.button)
   b.bg = K.Tex(b, "BACKGROUND", "panel")
@@ -202,24 +215,27 @@ end
 
 -------------------------------------------------------------------- text fields
 function K.Input(parent, width, hint)
-  local e = CreateFrame("EditBox", nil, parent)
+  local e = K.New("EditBox", parent, parent.native and "InputBoxTemplate" or nil)
   e:SetSize(width, T.space.input)
   e:SetAutoFocus(false)
   e:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", T.size.normal, "")
-  e:SetTextColor(T.RGB("text"))
-  e:SetTextInsets(6, 6, 0, 0)
+  e:SetTextColor(T.RGB("text", e.native))
+  local inset = e.native and 2 or 6   -- Blizzard's border starts 5 pixels to the left of the box
+  e:SetTextInsets(inset, 6, 0, 0)
   e:SetMaxLetters(100)
-  e.bg = K.Tex(e, "BACKGROUND", "input")
-  e.bg:SetAllPoints()
-  e.border = K.Border(e)
+  if not e.native then
+    e.bg = K.Tex(e, "BACKGROUND", "input")
+    e.bg:SetAllPoints()
+    e.border = K.Border(e)
+  end
   e.hint = K.Line(e, "normal", "muted")
-  e.hint:SetPoint("LEFT", 6, 0)
+  e.hint:SetPoint("LEFT", inset, 0)
   e.hint:SetPoint("RIGHT", -6, 0)
   e.hint:SetText(hint or "")
   local function Hint(self) self.hint:SetShown((self:GetText() or "") == "") end
-  e:SetScript("OnEditFocusGained", function(self) self.border:Color("accent") self:HighlightText() end)
+  e:SetScript("OnEditFocusGained", function(self) if self.border then self.border:Color("accent") end self:HighlightText() end)
   e:SetScript("OnEditFocusLost", function(self)
-    self.border:Color("border")
+    if self.border then self.border:Color("border") end
     self:HighlightText(0, 0)
     if self.OnDone then self:OnDone() end
   end)
@@ -243,8 +259,9 @@ end
 
 -- Gold, silver and copper boxes. :Get() returns copper, :Set(copper) fills them, OnEdit is called on typing.
 function K.MoneyInput(parent)
-  local f = CreateFrame("Frame", nil, parent)
-  f:SetSize(182, T.space.input)
+  local f = K.New("Frame", parent)
+  local gap = f.native and 26 or 14
+  f:SetSize(140 + 3 * gap, T.space.input)
   local x, previous = 0, nil
   f.boxes = {}
   for i, c in ipairs({ { "gold", 70, 7, "g" }, { "silver", 38, 2, "s" }, { "copper", 38, 2, "c" } }) do
@@ -253,11 +270,11 @@ function K.MoneyInput(parent)
     e:SetPoint("LEFT", x, 0)
     e.unit = K.Font(e, "normal", c[1])
     e.unit:SetPoint("LEFT", e, "RIGHT", 3, 0)
-    e.unit:SetText(c[4])
+    e.unit:SetText(f.native and ns.CoinIcon(c[1]) or c[4])
     e.OnEdit = function() if f.OnEdit then f:OnEdit() end end
     e.OnEnter = function() if f.OnEnter then f:OnEnter() end end
     if previous then previous.nextInput = e end
-    previous, x, f.boxes[i] = e, x + c[2] + 14, e
+    previous, x, f.boxes[i] = e, x + c[2] + gap, e
   end
   previous.nextInput = f.boxes[1]
   function f:Get()
@@ -276,18 +293,21 @@ function K.MoneyInput(parent)
 end
 
 function K.Check(parent, text, get, set)
-  local b = CreateFrame("Button", nil, parent)
+  local b = K.New("Button", parent)
   b:SetHeight(18)
-  b.box = K.Box(b, "input")
-  b.box:SetSize(14, 14)
+  if b.native then b.box, b.mark = K.Native.CheckBox(b)
+  else
+    b.box = K.Box(b, "input")
+    b.box:SetSize(14, 14)
+    b.mark = K.Tex(b.box, "ARTWORK", "accent")
+    b.mark:SetPoint("TOPLEFT", 3, -3)
+    b.mark:SetPoint("BOTTOMRIGHT", -3, 3)
+  end
   b.box:SetPoint("LEFT")
-  b.mark = K.Tex(b.box, "ARTWORK", "accent")
-  b.mark:SetPoint("TOPLEFT", 3, -3)
-  b.mark:SetPoint("BOTTOMRIGHT", -3, 3)
   b.label = K.Line(b, "normal", "text")
-  b.label:SetPoint("LEFT", b.box, "RIGHT", 7, 0)
+  b.label:SetPoint("LEFT", b.box, "RIGHT", b.native and 1 or 7, 0)
   b.label:SetText(text)
-  b:SetWidth(floor(b.label:GetStringWidth() + 0.99) + 22)
+  b:SetWidth(floor(b.label:GetStringWidth() + 0.99) + 23)
   function b:Update() self.mark:SetShown(get() and true or false) end
   b:SetScript("OnClick", function(self) set(not get()) self:Update() end)
   b:SetScript("OnEnter", function(self) self.box.border:Color("accent") end)
@@ -298,13 +318,21 @@ end
 
 -------------------------------------------------------------------- menus
 -- items = { { text = , checked = , onClick = , title = true, keep = true (stay open) }, ... }
-local menu
-function K.CloseMenu() if menu then menu:Hide() menu.owner = nil end end
+local menus = {}   -- one in each look
+function K.CloseMenu() for _, menu in pairs(menus) do menu:Hide() menu.owner = nil end end
 
 function K.Menu(owner, items, width)
+  local look = owner.native and "native" or "ours"
+  local menu = menus[look]
   if menu and menu:IsShown() and menu.owner == owner then K.CloseMenu() return end
+  K.CloseMenu()
   if not menu then
-    menu = K.Box(UIParent, "panel")
+    if owner.native then
+      menu = CreateFrame("Frame", nil, UIParent)
+      menu.native = true
+      K.Native.MenuLook(menu)
+    else menu = K.Box(UIParent, "panel") end
+    menus[look] = menu
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:EnableMouse(true)
     menu:EnableMouseWheel(true)
@@ -324,15 +352,15 @@ function K.Menu(owner, items, width)
         if i > n then r:Hide()
         else
           if not r then
-            r = CreateFrame("Button", nil, self)
+            r = K.New("Button", self)
             r:SetHeight(20)
             r:SetPoint("TOPLEFT", 1, -(i - 1) * 20 - 4)
             r:SetPoint("TOPRIGHT", -1, -(i - 1) * 20 - 4)
             r.hl = K.Tex(r, "HIGHLIGHT", "accent", 0.15)
             r.hl:SetAllPoints()
-            r.dot = K.Tex(r, "ARTWORK", "accent")
-            r.dot:SetSize(6, 6)
-            r.dot:SetPoint("LEFT", 8, 0)
+            if r.native then r.dot = K.Native.MenuDot(r)
+            else r.dot = K.Tex(r, "ARTWORK", "accent") r.dot:SetSize(6, 6) end
+            r.dot:SetPoint("CENTER", r, "LEFT", 11, 0)
             r.text = K.Line(r, "normal", "text")
             r.text:SetPoint("LEFT", 20, 0)
             r.text:SetPoint("RIGHT", -8, 0)
@@ -347,7 +375,7 @@ function K.Menu(owner, items, width)
           end
           r.item = it
           r.text:SetText(it.text)
-          K.TextColor(r.text, it.title and "muted" or "text")
+          K.TextColor(r.text, it.title and "label" or "text")
           r.dot:SetShown(type(it.checked) == "function" and it.checked() or it.checked == true)
           r:Show()
         end
@@ -368,12 +396,16 @@ end
 
 -- choices = function returning { { value, text }, ... }
 function K.Dropdown(parent, width, choices, get, set)
-  local b = K.Button(parent, width, "")
-  b.label:SetJustifyH("LEFT")
-  b.label:SetPoint("RIGHT", -18, 0)
-  b.arrow = K.Font(b, "small", "muted")
-  b.arrow:SetPoint("RIGHT", -7, 0)
-  b.arrow:SetText("v")
+  local b
+  if parent.native then b = K.Native.DropButton(parent, width)
+  else
+    b = K.Button(parent, width, "")
+    b.label:SetJustifyH("LEFT")
+    b.label:SetPoint("RIGHT", -18, 0)
+    b.arrow = K.Font(b, "small", "muted")
+    b.arrow:SetPoint("RIGHT", -7, 0)
+    b.arrow:SetText("v")
+  end
   function b:Update()
     local now, text = get(), nil
     for _, c in ipairs(choices()) do if c[1] == now then text = c[2] end end
@@ -393,12 +425,18 @@ end
 -------------------------------------------------------------------- scrollbar
 -- Next to anything with .total, .visible, .offset and :ScrollTo(offset).
 function K.Scrollbar(parent, view)
-  local bar = CreateFrame("Button", nil, parent)
-  bar:SetWidth(T.space.scroll)
-  bar.track = K.Tex(bar, "BACKGROUND", "input")
-  bar.track:SetAllPoints()
-  bar.thumb = K.Tex(bar, "ARTWORK", "border")
-  bar.thumb:SetWidth(T.space.scroll)
+  local bar = K.New("Button", parent)
+  if bar.native then K.Native.Scrollbar(bar)
+  else
+    bar:SetWidth(T.space.scroll)
+    bar.track = K.Tex(bar, "BACKGROUND", "input")
+    bar.track:SetAllPoints()
+    bar.thumb = K.Tex(bar, "ARTWORK", "border")
+    bar.thumb:SetWidth(T.space.scroll)
+  end
+  local function Held(on)
+    if not bar.native then K.Paint(bar.thumb, on and "accent" or "border") end
+  end
   local function Drag()
     local _, y = GetCursorPosition()
     local top, h = bar:GetTop(), bar:GetHeight()
@@ -407,9 +445,9 @@ function K.Scrollbar(parent, view)
     view:ScrollTo(floor(max(0, min(1, at)) * max(0, view.total - view.visible) + 0.5))
   end
   bar:RegisterForClicks("LeftButtonUp")
-  bar:SetScript("OnMouseDown", function(self) K.Paint(self.thumb, "accent") self:SetScript("OnUpdate", Drag) end)
-  bar:SetScript("OnMouseUp", function(self) K.Paint(self.thumb, "border") self:SetScript("OnUpdate", nil) end)
-  bar:SetScript("OnHide", function(self) K.Paint(self.thumb, "border") self:SetScript("OnUpdate", nil) end)
+  bar:SetScript("OnMouseDown", function(self) Held(true) self:SetScript("OnUpdate", Drag) end)
+  bar:SetScript("OnMouseUp", function(self) Held(false) self:SetScript("OnUpdate", nil) end)
+  bar:SetScript("OnHide", function(self) Held(false) self:SetScript("OnUpdate", nil) end)
   function bar:Update()
     local more = view.total - view.visible
     self:SetShown(more > 0)
@@ -435,14 +473,20 @@ end
 -- Click a header to sort, again to turn it around, a third time for the list's own order. Right-click a
 -- header to choose columns. Both are remembered.
 function K.Table(parent, opts)
-  local t = CreateFrame("Frame", nil, parent)
-  local HEAD, ROW = T.space.header, opts.row or T.space.row
+  local t = K.New("Frame", parent)
+  local N = t.native and K.Native or nil
+  -- TOP: where the first row starts. SIDE, SCROLL: room left of the rows, and for the scrollbar on the right
+  local HEAD, ROW = N and N.HEAD or T.space.header, opts.row or N and N.ROW or T.space.row
+  local TOP, SIDE, SCROLL = N and N.TOP or HEAD, N and N.SIDE or 1, N and N.SCROLL or T.space.scroll + 2
   t.rows, t.offset, t.total, t.visible, t.lines, t.heads = {}, 0, 0, 0, {}, {}
-  t.bg = K.Tex(t, "BACKGROUND", "input")
-  t.bg:SetAllPoints()
-  t.border = K.Border(t)
-  t.head = K.Tex(t, "BORDER", "panel")
-  t.head:SetPoint("TOPLEFT") t.head:SetPoint("TOPRIGHT") t.head:SetHeight(HEAD)
+  if N then N.TableLook(t)
+  else
+    t.bg = K.Tex(t, "BACKGROUND", "input")
+    t.bg:SetAllPoints()
+    t.border = K.Border(t)
+    t.head = K.Tex(t, "BORDER", "panel")
+    t.head:SetPoint("TOPLEFT") t.head:SetPoint("TOPRIGHT") t.head:SetHeight(HEAD)
+  end
   t.empty = K.Font(t, "normal", "muted", "CENTER")
   t.empty:SetPoint("TOPLEFT", 24, -HEAD - 24)
   t.empty:SetPoint("TOPRIGHT", -24, -HEAD - 24)
@@ -493,13 +537,15 @@ function K.Table(parent, opts)
   end
 
   local function Head(c)
-    local h = CreateFrame("Button", nil, t)
+    local h = N and N.Header(t) or K.New("Button", t)
     h:SetHeight(HEAD)
     h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    h.text = K.Line(h, "small", "muted", c.justify)
+    h.text = K.Line(h, "small", N and "text" or "muted", c.justify)
     h.text:SetPoint("LEFT", 4, 0) h.text:SetPoint("RIGHT", -4, 0)
-    h.hl = K.Tex(h, "HIGHLIGHT", "text", 0.06)
-    h.hl:SetAllPoints()
+    if not N then
+      h.hl = K.Tex(h, "HIGHLIGHT", "text", 0.06)
+      h.hl:SetAllPoints()
+    end
     h:SetScript("OnClick", function(_, button)
       if button == "RightButton" then ColumnMenu(h) return end
       if not c.sort then return end
@@ -517,15 +563,18 @@ function K.Table(parent, opts)
   end
 
   local function Line(i)
-    local f = CreateFrame("Button", nil, t)
+    local f = K.New("Button", t)
     f:SetHeight(ROW)
-    f:SetPoint("TOPLEFT", 1, -HEAD - (i - 1) * ROW)
-    f:SetPoint("TOPRIGHT", -T.space.scroll - 2, -HEAD - (i - 1) * ROW)
+    f:SetPoint("TOPLEFT", SIDE, -TOP - (i - 1) * ROW)
+    f:SetPoint("TOPRIGHT", -SCROLL, -TOP - (i - 1) * ROW)
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    f.bg = K.Tex(f, "BACKGROUND", i % 2 == 0 and "stripe" or "input")
-    f.bg:SetAllPoints()
-    f.hl = K.Tex(f, "HIGHLIGHT", "accent", 0.08)
-    f.hl:SetAllPoints()
+    if N then N.RowLook(f)
+    else
+      f.bg = K.Tex(f, "BACKGROUND", i % 2 == 0 and "stripe" or "input")
+      f.bg:SetAllPoints()
+      f.hl = K.Tex(f, "HIGHLIGHT", "accent", 0.08)
+      f.hl:SetAllPoints()
+    end
     f.cells = {}
     f:SetScript("OnClick", function(self, button) if self.row and opts.click then opts.click(self.row, self, button) end end)
     f:SetScript("OnEnter", function(self) if self.row and opts.enter then opts.enter(self.row, self) end end)
@@ -557,7 +606,8 @@ function K.Table(parent, opts)
         f.row = row
         f:SetShown(row ~= nil)
         if row then
-          K.Paint(f.bg, opts.selected and opts.selected(row) and "selected" or (self.offset + i) % 2 == 0 and "stripe" or "input")
+          local chosen, even = opts.selected and opts.selected(row) or false, (self.offset + i) % 2 == 0
+          if N then N.PaintRow(f, not even, chosen) else K.Paint(f.bg, chosen and "selected" or even and "stripe" or "input") end
           for _, c in ipairs(self.shown) do
             local cell = f.cells[c.key]
             cell.text:SetText(c.text(row) or "")
@@ -604,22 +654,23 @@ function K.Table(parent, opts)
         if c.flex then flex = flex + 1 else fixed = fixed + c.width end
       end
     end
-    local width = (self:GetWidth() or 0) - T.space.scroll - 3
-    local x = 1
+    local width = (self:GetWidth() or 0) - SCROLL - SIDE
+    local x = SIDE
     for _, h in pairs(self.heads) do h:Hide() end
     for _, c in ipairs(self.shown) do
       local w = c.flex and max(c.width or 80, floor((width - fixed) / flex)) or c.width
-      self.at[c.key], self.wide[c.key] = x, w
+      self.at[c.key], self.wide[c.key] = x - SIDE, w   -- within the row
       local h = self.heads[c.key] or Head(c)
       h:ClearAllPoints()
       h:SetPoint("TOPLEFT", x, 0)
       h:SetWidth(w)
-      h.text:SetText(c.title .. (s.sort == c.key and (s.desc and " -" or " +") or ""))
-      K.TextColor(h.text, s.sort == c.key and "accent" or "muted")
+      local sorted = s.sort == c.key
+      h.text:SetText(c.title .. (sorted and not N and (s.desc and " -" or " +") or ""))
+      if N then N.SortArrow(h, c.justify, sorted, s.desc) else K.TextColor(h.text, sorted and "accent" or "muted") end
       h:Show()
       x = x + w
     end
-    self.visible = max(0, floor(((self:GetHeight() or 0) - HEAD - 1) / ROW))
+    self.visible = max(0, floor(((self:GetHeight() or 0) - TOP - SIDE) / ROW))
     for _, f in ipairs(self.lines) do self:LayoutLine(f) end
     self:Paint()
   end
@@ -638,8 +689,8 @@ function K.Table(parent, opts)
   end
 
   t.bar = K.Scrollbar(t, t)
-  t.bar:SetPoint("TOPRIGHT", -1, -HEAD)
-  t.bar:SetPoint("BOTTOMRIGHT", -1, 1)
+  t.bar:SetPoint("TOPRIGHT", N and -5 or -1, -TOP)
+  t.bar:SetPoint("BOTTOMRIGHT", N and -5 or -1, SIDE)
   t:EnableMouseWheel(true)
   t:SetScript("OnMouseWheel", function(self, delta) self:ScrollTo(self.offset - delta * 3) end)
   t:SetScript("OnSizeChanged", function(self) if self.shown then self:Layout() end end)
@@ -649,7 +700,7 @@ end
 -------------------------------------------------------------------- the next 24 hours, cheap to pricey
 function K.HourBar(parent, cell, height)
   cell, height = cell or 7, height or 6
-  local f = CreateFrame("Frame", nil, parent)
+  local f = K.New("Frame", parent)
   f:SetSize(24 * cell, height + 4)
   f.cells = {}
   for i = 0, 23 do
@@ -679,7 +730,7 @@ end
 -- mark at the middle price. days = { [0] = today, [1] = yesterday... } of { low, mid, high }
 function K.PriceChart(parent, width, height)
   local f = K.Box(parent, "input")
-  f:SetSize(width, height)
+  f:SetSize(width, height)   -- the height may change later
   f.cols = {}
   f.top = K.Font(f, "tiny", "muted")
   f.top:SetPoint("TOPLEFT", 5, -4)
@@ -705,7 +756,7 @@ function K.PriceChart(parent, width, height)
     self.top:SetText(n > 0 and money(hi) or "")
     self.bottom:SetText(n > 0 and money(lo) or "")
     self.right:SetText(n > 0 and "today" or "")
-    local room = height - 34
+    local room = self:GetHeight() - 34
     for i = 0, 13 do
       local d, c = days and days[i], self.cols[i]
       c.range:SetShown(d and true or false) c.mid:SetShown(d and true or false)
@@ -727,7 +778,7 @@ end
 local dialog
 function K.Dialog(opts)
   if not dialog then
-    local d = K.Box(UIParent, "panel")
+    local d = K.Box(UIParent, "panel", "dialog", true)   -- only our auction house pages use it
     d:SetFrameStrata("DIALOG")
     d:SetPoint("CENTER")
     d:EnableMouse(true)
@@ -749,7 +800,7 @@ function K.Dialog(opts)
     d.many:SetMultiLine(true)
     d.many:SetAutoFocus(false)
     d.many:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", T.size.normal, "")
-    d.many:SetTextColor(T.RGB("text"))
+    d.many:SetTextColor(T.RGB("text", true))
     d.many:SetWidth(440)
     d.many:SetScript("OnEscapePressed", function() d:Hide() end)
     scroll:SetScrollChild(d.many)

@@ -15,7 +15,11 @@ A new session can continue from this file alone. The full brief is summarised at
 `ForeverHours/` in load order (see the .toc):
 - **Pure Lua, tested without the game:** `Jobs.lua` (work in small slices, pausable sort), `Price.lua` (the only undercut and deposit rules), `History.lua` (saved prices, statistics), `Advice.lua` (deals, bags, farming, flips), `Theme.lua` (every colour, size and spacing), `Lists.lua` (shopping lists, import and export, CSV), `Checks.lua` (warnings, buy verdicts, cancel advice), `Craft.lua` (crafting cost and profit, the Crafting list, what goes on the "Right now" screen).
 - **Game side:** `Core.lua` (settings, which auction house, store, change counters, background lists, saved-data upgrades), `Items.lua` (item keys, random suffixes, deposits, bags), `Market.lua` (deals, browsing, item searches, own auctions), `Scan.lua`, `Sniper.lua`, `Requests.lua` (the one queue for everything our tabs ask the server), `Shop.lua` (lists, searching, buying), `Sell.lua`, `Cancel.lua`, `Recipes.lua` (recipes you know, vendor prices, what a reagent costs), `Events.lua` (last).
-- **`UI/`:** `Format`, `Controls` (every themed control), `Rows`, `Window` (our own window), `Tooltip`, `SellHelper`, `Minimap`, `Slash`, `Detail` (price chart and hours), `AHWindow` (the panel that holds our tabs), `ShopTab`, `SellTab`, `CancelTab`, `HomeTab`, `CraftPanel` (under Blizzard's crafting window).
+- **`UI/`:** `Format`, `Controls` (every control), `Native` (Blizzard's look for those controls), `Detail` (price chart and hours), `Rows`, `Window` (our own window), `Tooltip`, `SellHelper`, `Minimap`, `Slash`, `AHWindow` (our tabs and pages inside Blizzard's window), `ShopTab`, `SellTab`, `CancelTab`, `HomeTab`, `CraftPanel` (under Blizzard's crafting window).
+
+Two looks: our own window is dark with cyan; everything inside Blizzard's auction house window looks like Blizzard's. A frame with `.native = true` hands that down to every `K.` control made inside it (use `K.New` for plain frames in between). Colours then come from `Theme.blizzard`. On those pages show money with `ns.Coins`, elsewhere with `ns.Money`.
+
+Our auction house pages cover Blizzard's page and never hide or change it. They sit above its content (highest at frame level 350) and under its portrait (400) and border (500). Our tab buttons need a parent of their own, because their template adds itself to its parent's `Tabs`. Nothing of ours may open by itself with the auction house unless the player switched it on (`tests/test_native.lua`).
 
 Rules of the code:
 - Long loops go in `ns.Job(name, fn)` and call `pause()`. Never pause inside `pcall`, a sort comparison, or a `pairs()` loop over a shared table.
@@ -35,8 +39,8 @@ Rules of the code:
 ## Testing
 - `lua tests/run.lua ForeverHours/` runs everything (Lua 5.1 to 5.4). Add `1/4` to `4/4` to run it in parts side by side. Without Lua: `pip install lupa`, then `python tests/runlua.py 5.1 tests/run.lua ForeverHours/`.
 - `lua tests/perf.lua ForeverHours/` measures work per frame. `luacheck ForeverHours tests` must be clean.
-- `tests/mock.lua` is a mock game client. It checks every `C_AuctionHouse` call and event name against `tests/forever_api.lua`, which `tests/gen_api.py` makes from Blizzard's interface code (github.com/Gethe/wow-ui-source, branch `forever`). It blocks restricted calls outside a click and records more than one per click.
-- `python tests/render.py tests/scene.lua <out folder>` draws every screen with made-up data (`tests/demo.lua`). `tests/test_layout.lua` checks the same screens for cut-off or overlapping text. Use `K.Fit` for lines that may get long.
+- `tests/mock.lua` is a mock game client. It checks every `C_AuctionHouse` call and event name against `tests/forever_api.lua`, and every Blizzard template and picture we use, which `tests/gen_api.py` makes from Blizzard's interface code (github.com/Gethe/wow-ui-source, branch `forever`). It blocks restricted calls outside a click and records more than one per click.
+- `python tests/render.py tests/scene.lua <out folder>` draws every screen with made-up data (`tests/demo.lua`). Blizzard's art is drawn as simple look-alikes. `tests/test_layout.lua` checks the same screens for cut-off or overlapping text. Use `K.Fit` for lines that may get long.
 - `tests/fixture_1_2_3.lua` is saved data made by the real 1.2.3.
 
 ## Things learned about Forever

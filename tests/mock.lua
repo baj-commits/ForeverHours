@@ -28,9 +28,15 @@ end
 
 local function Strip(s)
   s = tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "")
-  return (s:gsub("|T.-|t", "##"):gsub("|A.-|a", "##"))
+  return (s:gsub("|A:coin%-(%a).-|a", "%1"):gsub("|T.-|t", "##"):gsub("|A.-|a", "##"))   -- a gold coin reads as "g"
 end
 Mock.Strip = Strip
+-- the text without its pictures, and how wide those are
+local function Pictures(s)
+  local w = 0
+  s = s:gsub("|A:[^:|]+:(%d+):(%d+).-|a", function(_, wide) w = w + tonumber(wide) return "" end)
+  return s, w
+end
 
 local function Utf8Len(s) return (select(2, s:gsub("[^\128-\191]", ""))) end
 
@@ -87,8 +93,11 @@ local function BuildWidgets(W)
     local size = self.__fontSize or 12
     local spacing = self.__spacing or 0
     local w, lines = 0, 0
-    for line in (Strip(self.__text) .. "\n"):gmatch("(.-)\n") do
-      local lw = TEXT_WIDTH and TEXT_WIDTH(line, size) or Utf8Len(line) * size * 0.5   -- render.py measures a real font
+    for line in (tostring(self.__text or "") .. "\n"):gmatch("(.-)\n") do
+      local pictures
+      line, pictures = Pictures(line)
+      line = Strip(line)
+      local lw = pictures + (TEXT_WIDTH and TEXT_WIDTH(line, size) or Utf8Len(line) * size * 0.5)   -- render.py measures a real font
       if width and width > 0 and lw > width and self.__wrap ~= false then
         lines = lines + math.ceil(lw / width)
         lw = width
@@ -290,6 +299,13 @@ local function BuildWidgets(W)
   function M:SetColorTexture(r, g, b, a) self.__color = { r, g, b, a or 1 } self.__file = nil end
   function M:SetTexture(f) self.__file, self.__color = f, nil end
   function M:GetTexture() return self.__file end
+  local NATURAL = { ["common-dropdown-a-button"] = { 26, 26 }, ["auctionhouse-ui-sortarrow"] = { 9, 7 }, ["minimal-scrollbar"] = { 8, 8 }, ["!minimal-scrollbar"] = { 8, 8 } }   -- about
+  function M:SetAtlas(name, natural)
+    assert(W.api.atlases[name], "Blizzard's window code doesn't use a picture called " .. tostring(name))
+    self.__atlas, self.__file, self.__color = name, nil, nil
+    if natural then for stem, size in pairs(NATURAL) do if name:sub(1, #stem) == stem then self:SetSize(size[1], size[2]) end end end
+  end
+  function M:SetBlendMode(m) self.__blend = m end
   function M:SetVertexColor(r, g, b, a) self.__vertex = { r, g, b, a or 1 } end
   function M:SetTexCoord(...) self.__coords = { ... } end
   function M:SetStartPoint(p, rel, x, y) self.__from = { p, rel, x or 0, y or 0 } end
@@ -305,6 +321,7 @@ local function BuildWidgets(W)
   function M:SetFontObject(o) self.__hasFont, self.__fontSize = true, type(o) == "table" and o.size or 12 Dirty() end
   function M:GetFont() return "font", self.__fontSize, "" end
   function M:SetText(t)
+    if self.__type == "Button" and self.Text then self.Text:SetText(t) return end   -- a template's label
     if self.__type == "FontString" then assert(self.__hasFont, "SetText before SetFont: the game raises \"Font not set\"") end
     if t ~= nil then t = tostring(t) end
     local changed = self.__text ~= (t or "")
@@ -795,6 +812,13 @@ local function BuildAuctionHouse(W)
   G.C_AuctionHouse = C
 end
 
+local function Art(f, kind, layer, sub)   -- only for tests/render.py
+  local t = f:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
+  t.__art = kind
+  t:SetAllPoints()
+  return t
+end
+
 -- A light copy of the parts of Blizzard's auction house window that addons touch.
 local function BuildAHFrame(W)
   local G = W.G
@@ -833,8 +857,11 @@ local function BuildAHFrame(W)
   ah.Tabs = {}
   for i, n in ipairs(tabNames) do
     local t = W:NewWidget("Button", "AuctionHouseFrame" .. n, ah)
-    t:SetSize(90, 32)
-    if i == 1 then t:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 20, 2) else t:SetPoint("LEFT", ah.Tabs[i - 1], "RIGHT", 3, 0) end
+    t:SetSize(({ 70, 70, 90 })[i], 32)
+    t.Text = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    t.Text.__fontSize = 10 t.Text:SetPoint("CENTER") t.Text:SetText(({ "Buy", "Sell", "Auctions" })[i]) t.Text:SetTextColor(1, 0.82, 0)
+    t.__tabArt = Art(t, "tab")
+    if i == 1 then t:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 20, 4) else t:SetPoint("LEFT", ah.Tabs[i - 1], "RIGHT", 3, 0) end
     t.displayMode = tabModes[i]
     t:SetScript("OnClick", function() ah:SetDisplayMode(t.displayMode) end)
     ah.Tabs[i], ah[n] = t, t
@@ -842,7 +869,21 @@ local function BuildAHFrame(W)
   ah.numTabs, ah.selectedTab = 3, 1
   ah.tabsForDisplayMode = { [MODES.Buy] = 1, [MODES.ItemSell] = 2, [MODES.CommoditiesSell] = 2, [MODES.Auctions] = 3, [MODES.WoWTokenBuy] = 1 }
   function ah:GetDisplayMode() return self.displayMode end
-  function ah:SetTitle(t) self.title = t end
+  -- what our pages must stay clear of or leave in use: portrait, border, title, gold
+  ah.PortraitContainer = W:NewWidget("Frame", nil, ah)
+  ah.PortraitContainer:SetSize(62, 62) ah.PortraitContainer:SetPoint("TOPLEFT", -5, 7) ah.PortraitContainer:SetFrameLevel(400)
+  Art(ah.PortraitContainer, "portrait", "OVERLAY")
+  ah.TitleContainer = W:NewWidget("Frame", nil, ah)
+  ah.TitleContainer:SetPoint("TOPLEFT", 58, -1) ah.TitleContainer:SetPoint("TOPRIGHT", -24, -1) ah.TitleContainer:SetHeight(20)
+  ah.TitleContainer:SetFrameLevel(510)
+  ah.TitleText = ah.TitleContainer:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  ah.TitleText:SetPoint("LEFT") ah.TitleText:SetPoint("RIGHT") ah.TitleText:SetTextColor(1, 0.82, 0)
+  Art(ah, "window", "BACKGROUND", -8)
+  ah.MoneyFrameBorder = W:NewWidget("Frame", nil, ah)
+  ah.MoneyFrameBorder:SetSize(158, 19) ah.MoneyFrameBorder:SetPoint("BOTTOMLEFT", 5, 6)
+  Art(ah.MoneyFrameBorder, "gold")
+  function ah:SetTitle(t) self.title = t self.TitleText:SetText(t) end
+  function ah:UpdateTitle() self:SetTitle(({ "Browse Auctions", "Post Auctions", "Auctions" })[self.selectedTab]) end
   function ah:SetDisplayMode(mode)
     assert(type(mode) == "table", "SetDisplayMode needs a mode")
     if mode == MODES.ItemSell or mode == MODES.CommoditiesSell then
@@ -855,7 +896,7 @@ local function BuildAHFrame(W)
     for _, m in pairs(MODES) do for _, n in ipairs(m) do if not want[n] then self[n]:Hide() end end end
     for _, n in ipairs(mode) do self[n]:Show() end
     local tab = self.tabsForDisplayMode[mode]
-    if tab then G.PanelTemplates_SetTab(self, tab) end
+    if tab then G.PanelTemplates_SetTab(self, tab) self:UpdateTitle() end
   end
   for _, n in ipairs({ "CommoditiesSellFrame", "ItemSellFrame" }) do
     local f = sub(n, nil, 370, 440)
@@ -994,7 +1035,7 @@ function Mock.new(opts)
     end
   end
   G.STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
-  G.UISpecialFrames, G.SlashCmdList, G.StaticPopupDialogs, G.SOUNDKIT = {}, {}, {}, { AUCTION_WINDOW_OPEN = 5274, IG_MAINMENU_OPTION_CHECKBOX_ON = 856 }
+  G.UISpecialFrames, G.SlashCmdList, G.StaticPopupDialogs, G.SOUNDKIT = {}, {}, {}, { AUCTION_WINDOW_OPEN = 5274, IG_MAINMENU_OPTION_CHECKBOX_ON = 856, IG_CHARACTER_INFO_TAB = 841 }
   G.PlaySound = function() W.sounds = W.sounds + 1 end
   G.IsShiftKeyDown = function() return W.shift or false end
   G.IsAltKeyDown = function() return W.alt or false end
@@ -1024,8 +1065,6 @@ function Mock.new(opts)
   for k, v in pairs(W.api.enums) do G.Enum[k] = v end
   G.Enum.GameRule = { HardcoreRuleset = 10, PvPRuleset = 213, RPRuleset = 214 }
   G.PanelTemplates_SetTab = function(f, id) f.selectedTab = id for i, t in ipairs(f.Tabs or {}) do if i == id then G.PanelTemplates_SelectTab(t) else G.PanelTemplates_DeselectTab(t) end end end
-  G.PanelTemplates_SelectTab = function(t) t:Disable() end
-  G.PanelTemplates_DeselectTab = function(t) t:Enable() end
   G.StaticPopup_Hide = function(n) W.popupsHidden = (W.popupsHidden or 0) + 1 assert(type(n) == "string") end
   for q, n in ipairs({ "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }) do G["ITEM_QUALITY" .. (q - 1) .. "_DESC"] = n end
   G.ERR_AUCTION_STARTED = "Auction created."
@@ -1173,9 +1212,37 @@ function Mock.new(opts)
 
   BuildWidgets(W)
   W.UIParent = W:NewWidget("Frame", "UIParent")
+  -- The parts of Blizzard's templates that our pages touch. __art is only for tests/render.py.
+  local function Label(f, size)
+    f.Text = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.Text.__fontSize = size
+    f.Text:SetPoint("CENTER")
+  end
+  local TEMPLATES = {
+    UIPanelButtonTemplate = function(f) Art(f, "button") Label(f, 12) f.Text:SetTextColor(1, 0.82, 0) end,
+    InsetFrameTemplate = function(f) f:SetFrameLevel(f:GetParent():GetFrameLevel()) f.Bg = Art(f, "inset", "BACKGROUND", -5) end,
+    DialogBorderOpaqueTemplate = function(f) f:SetFrameLevel(f:GetParent():GetFrameLevel()) f.Bg = Art(f, "dialog", "BACKGROUND", -5) end,
+    InputBoxTemplate = function(f) Art(f, "input"):SetPoint("TOPLEFT", -5, 0) end,
+    ColumnDisplayButtonShortTemplate = function(f) f:SetSize(10, 19) Art(f, "header") end,
+    PanelTabButtonTemplate = function(f)
+      f:SetSize(10, 32)
+      f:SetFrameLevel(f:GetFrameLevel() + 4)
+      f.__tabArt = Art(f, "tab")
+      Label(f, 10) f.Text:SetTextColor(1, 0.82, 0)
+      local p = f:GetParent()
+      p.Tabs = p.Tabs or {}
+      table.insert(p.Tabs, f)   -- as the template's parentArray does
+    end,
+  }
   G.CreateFrame = function(kind, name, parent, template)
     local f = W:NewWidget(kind == "DropdownButton" and "Button" or kind, name, parent)
-    if template then f.__template = template end
+    if template then
+      f.__template = template
+      if TEMPLATES[template] then
+        assert(W.api.templates[template], "Forever has no template " .. template)
+        TEMPLATES[template](f)
+      else assert(template == "UIPanelCloseButton", "the test client doesn't know the template " .. template) end
+    end
     if template == "UIPanelCloseButton" then
       f:SetSize(24, 24)
       f:SetScript("OnClick", function(b) b:GetParent():Hide() end)
@@ -1189,12 +1256,11 @@ function Mock.new(opts)
   W.Minimap = W:NewWidget("Minimap", "Minimap", cluster)
   W.Minimap:SetSize(198, 198) W.Minimap:SetPoint("CENTER", cluster, "TOP", 10, -143)
   G.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) W.tooltipPost = function(...) Guard(fn, ...) end end }
-  G.PanelTemplates_SetTab = function(f, id) f.selectedTab = id end
   G.PanelTemplates_GetSelectedTab = function(f) return f.selectedTab end
   G.PanelTemplates_SetNumTabs = function(f, n) f.numTabs = n end
-  G.PanelTemplates_SelectTab = function(t) t.selected = true end
-  G.PanelTemplates_DeselectTab = function(t) t.selected = false end
-  G.PanelTemplates_TabResize = function() end
+  G.PanelTemplates_SelectTab = function(t) t.selected = true t:Disable() if t.Text then t.Text:SetTextColor(1, 1, 1) end if t.__tabArt then t.__tabArt.__art = "tab on" end end
+  G.PanelTemplates_DeselectTab = function(t) t.selected = false t:Enable() if t.Text then t.Text:SetTextColor(1, 0.82, 0) end if t.__tabArt then t.__tabArt.__art = "tab" end end
+  G.PanelTemplates_TabResize = function(t, padding, _, least) t:SetWidth(math.max(least or 0, t.Text:GetStringWidth() + 20 + (padding or 0))) end
   G.ChatEdit_InsertLink = function(l) W.chatLink = l return true end
   BuildAuctionHouse(W)
   BuildCrafting(W)

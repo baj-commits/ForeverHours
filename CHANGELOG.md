@@ -12,6 +12,12 @@ Everything in the beta, plus crafting and a first screen that tells you what to 
 - Reagents you can make yourself are counted at whichever is cheaper, buying or making. Vendor prices are learned when you open a vendor's shop. If a price isn't known, it says which one instead of counting it as zero.
 - Costs are for the whole amount you need, so one cheap listing can't make a craft look like a bargain. If too few are listed, the rest counts at the normal price and the figure is marked "~". The daily figure allows for reagents getting dearer as you buy more.
 
+**Changed since the beta**
+- Our four auction house tabs now sit inside Blizzard's own window and look like the rest of it: its stone, buttons, lists, coins and tabs. Its title, portrait, close button and your gold stay where they are.
+- Our own window (`/fh`) keeps its dark look, and no longer opens by itself with the auction house. That includes players who had it on before, because it used to be the standard. To get it back: **Open our window automatically** on the ForeverHours tab.
+- The button that hung under the auction house window is gone. The ForeverHours tab has the scan and a button for our window; `/fh` and the minimap icon still work.
+- Less empty space. Our window shows 8 rows instead of 7, and a short list is followed by one item's price history, best hours and normal price. **Cancelling** shows the same for the auction you click.
+
 **Fixed since the beta**
 - Changing the quantity right after pressing **Buy** could put the old, lower total on the **Confirm** button.
 - **Confirm** on the Selling tab could post the price from before your last change.

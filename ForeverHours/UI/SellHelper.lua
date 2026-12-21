@@ -1,32 +1,9 @@
--- ForeverHours: the button under the auction house window, and the price helper in Blizzard's own sell
--- window. The helper's "Use" button only fills in the price box; you press Post yourself. Created by Baj.
+-- ForeverHours: the price helper on Blizzard's own sell page. Its "Use" button only fills in the price box; you
+-- press Post yourself. Created by Baj.
 local _, ns = ...
 
-local floor, format = math.floor, string.format
-local GOOD, WARN, DIM = ns.GOOD, ns.WARN, ns.DIM
-local Money, HourText, K, T = ns.Money, ns.HourText, ns.UI, ns.Theme
-
-local ahButton
-local function AHButton()
-  local ah = AuctionHouseFrame
-  if ah and not ahButton then
-    ahButton = K.Button(ah, 178, "")
-    ahButton:SetHeight(26)
-    ahButton:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", 0, -2)
-    ahButton.icon = ahButton:CreateTexture(nil, "ARTWORK")
-    ahButton.icon:SetSize(20, 20)
-    ahButton.icon:SetPoint("LEFT", 4, 0)
-    ahButton.icon:SetTexture(ns.ICON)
-    ahButton.label:SetPoint("LEFT", 28, 0)
-    ahButton:SetScript("OnClick", function() ns.Toggle() end)
-    ahButton:SetText("Main window")
-    C_Timer.NewTicker(1, function()
-      if not ahButton:IsShown() then return end
-      local cd = ns.ScanCooldown()
-      ahButton:SetText("Main window  " .. (cd > 0 and format("%sscan %d:%02d|r", DIM, floor(cd / 60), cd % 60) or (GOOD .. "scan ready|r")))
-    end)
-  end
-end
+local WARN, DIM = ns.WARN, ns.DIM
+local Money, HourText, K = ns.Coins, ns.HourText, ns.UI
 
 -------------------------------------------------------------------- price helper in the AH's own sell window
 -- When you put an item into Blizzard's sell window, a small panel suggests a price and how fast it
@@ -34,7 +11,7 @@ end
 local helpers = {}
 local function SellHelper(sellFrame)
   if not sellFrame or helpers[sellFrame] then return end
-  local p = K.Box(sellFrame, "window")
+  local p = K.Box(sellFrame, "panel", nil, true)
   p:SetSize(341, 52)
   p:SetPoint("BOTTOMLEFT", sellFrame, "BOTTOMLEFT", 11, 10)   -- the empty space under Blizzard's Post button
   p.icon = p:CreateTexture(nil, "ARTWORK") p.icon:SetSize(18, 18) p.icon:SetPoint("TOPLEFT", 6, -6) p.icon:SetTexture(ns.ICON)
@@ -58,7 +35,7 @@ local function SellHelper(sellFrame)
     local s = key and ns.StatsOr(ns.Store():Stats(key, ns.Now()), ctx, key)
     if not s then
       p.key, p.price = key, nil
-      if key then p.t1:SetText(T.PREFIX .. "no prices learned yet") p.t2:SetText("Scan the AH to learn this item") p.use:Hide() p:Show()
+      if key then p.t1:SetText("No prices learned yet") p.t2:SetText("Scan the AH to learn this item") p.use:Hide() p:Show()
       else p:Hide() end
       return
     end
@@ -103,7 +80,6 @@ ns.On("listings", function(key)
 end)
 
 function ns.AttachToAH()
-  AHButton()
   local ah = AuctionHouseFrame
   if ah then
     pcall(SellHelper, ah.CommoditiesSellFrame)

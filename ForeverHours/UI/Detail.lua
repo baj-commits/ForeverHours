@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local K, T = ns.UI, ns.Theme
-local Money, HourText = ns.Money, ns.HourText
+local HourText = ns.HourText
 
 -- "buy now", "wait until 03:00"... for a BuyVerdict (or a search result judged by ns.Judge)
 function ns.VerdictText(v, now)
@@ -13,10 +13,12 @@ function ns.VerdictText(v, now)
   return T.Color("muted", "Not enough data")
 end
 
--- width x 118. :Set(key, stats) fills it, :Set(nil) empties it.
+-- width x 118. :Set(key, stats) fills it, :Set(nil) empties it. :Tall(h) makes it higher.
 function ns.ItemChart(parent, width)
-  local f = CreateFrame("Frame", nil, parent)
+  local f = K.New("Frame", parent)
+  local Money = f.native and ns.Coins or ns.Money
   f:SetSize(width, 118)
+  function f:Tall(h) self:SetHeight(h) self.chart:SetHeight(h - 42) end
   f.chart = K.PriceChart(f, width, 76)
   f.chart:SetPoint("TOPLEFT")
   local cell = math.floor(width / 24)
@@ -46,7 +48,7 @@ function ns.NormalText(s)
   if s.nobs < ns.MIN_OBS_FOR_USUAL then
     return T.Color("muted", ("Normal price: seen at only %d of %d hours needed"):format(s.nobs, ns.MIN_OBS_FOR_USUAL))
   end
-  local bits = { "Normally " .. Money(ns.RefPrice(s)) }
+  local bits = { "Normally " .. ns.Coins(ns.RefPrice(s)) }
   local trend = ns.TrendText(s)
   if trend ~= "" then bits[#bits + 1] = trend end
   if s.external then bits[#bits + 1] = ns.ExternalText(s.external, s.extAge, true)

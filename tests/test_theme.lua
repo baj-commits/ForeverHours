@@ -4,12 +4,21 @@ return function(T)
   local theme = T.pure.Theme
   test("text can be read on every background (contrast 4.5 or more)", function()
     for _, back in ipairs({ "window", "panel", "input", "hover", "selected", "stripe" }) do
-      for _, c in ipairs({ "text", "muted", "accent", "good", "bad", "warn", "cheap", "dear", "gold", "silver", "copper" }) do
+      for _, c in ipairs({ "text", "muted", "label", "accent", "good", "bad", "warn", "cheap", "dear", "gold", "silver", "copper" }) do
         local r = theme.Contrast(c, back)
         assert(r >= 4.5, ("%s on %s is only %.2f"):format(c, back, r))
       end
     end
     assert(theme.Contrast("onAccent", "accent") >= 4.5) assert(theme.Contrast("onAccent", "danger") >= 4.5)
+  end)
+  test("text can be read inside Blizzard's window too", function()
+    for _, back in ipairs({ "window", "panel", "input", "selected", "stripe" }) do
+      for _, c in ipairs({ "text", "muted", "label", "accent", "good", "bad", "warn", "cheap", "dear" }) do
+        local r = theme.Contrast(c, back, true)
+        assert(r >= 4.5, ("%s on %s is only %.2f"):format(c, back, r))
+      end
+      assert(theme.Contrast("title", back) >= 4.5)
+    end
   end)
   test("no colour values outside Theme.lua", function()
     local bad = {}

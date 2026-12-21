@@ -5,7 +5,7 @@ local format = string.format
 local GOOD, BAD, WARN, DIM = ns.GOOD, ns.BAD, ns.WARN, ns.DIM
 local Money, HourText, Days = ns.Money, ns.HourText, ns.Days
 local K, T = ns.UI, ns.Theme
-local ROW_H = 50
+local ROW_H = 48
 ns.ROW_H = ROW_H
 
 local function RowTooltip(row)
@@ -96,7 +96,7 @@ function ns.CreateRow(parent, i)
   row.value:ClearAllPoints()
   row.value:SetPoint("TOPRIGHT", row.star, "TOPLEFT", -6, -1)
 
-  row:SetScript("OnEnter", RowTooltip)
+  row:SetScript("OnEnter", function(self) RowTooltip(self) if self.data and ns.LookAt then ns.LookAt(self.data) end end)
   row:SetScript("OnLeave", function() GameTooltip:Hide() end)
   row:SetScript("OnClick", function(self)
     local r = self.data

@@ -1,16 +1,20 @@
 -- ForeverHours: our tabs on Blizzard's auction house window. Created by Baj.
--- Our tabs show one panel of our own on top of Blizzard's window. Blizzard's functions and tables are only
--- read or hooked (hooksecurefunc), never changed, so its own tabs keep working as they are.
+-- Our pages sit inside Blizzard's window, over its page and under its border, so its title, portrait, close button
+-- and gold stay in use. Blizzard's functions and tables are only read or hooked (hooksecurefunc), never changed,
+-- so its own tabs keep working as they are.
 local _, ns = ...
 
-local K, T = ns.UI, ns.Theme
-local floor = math.floor
+local K = ns.UI
 
 local TABS = {   -- key, label, setting that hides it
   { "shop", "Shopping", "tabShop" }, { "sell", "Selling", "tabSell" }, { "cancel", "Cancelling", "tabCancel" }, { "home", "ForeverHours", "tabHome" },
 }
-local pages = {}     -- key -> { build = fn(parent), refresh = fn(page, what), depends = {...}, open, close, tick }
-local panel, buttons, header, current = nil, {}, nil, nil
+local TITLES = { shop = "ForeverHours: Shopping", sell = "ForeverHours: Selling", cancel = "ForeverHours: Cancelling", home = "ForeverHours" }
+-- Our pages are 788 x 483. Blizzard's round portrait covers their top left corner: keep the first 56 pixels of
+-- the top 32 free. A page also gets the strip beside your gold, at the bottom of the window (612 x 22).
+-- key -> { build = fn(page, frame, strip), refresh = fn(page, what), depends = {...}, open, close, tick }
+local pages = {}
+local panel, buttons, current = nil, {}, nil
 
 -- Each tab's file adds its page here.
 function ns.AddPage(key, page) pages[key] = page end
@@ -22,10 +26,7 @@ end
 
 local function PaintTabs()
   for key, b in pairs(buttons) do
-    local on = key == current
-    b.line:SetShown(on)
-    K.Paint(b.bg, on and "hover" or "panel")
-    K.TextColor(b.label, on and "text" or "muted")
+    if key == current then PanelTemplates_SelectTab(b) else PanelTemplates_DeselectTab(b) end
   end
 end
 
@@ -37,11 +38,12 @@ function ns.CloseAHTab()
   K.CloseMenu()
   if K.dialog then K.dialog:Hide() end
   if page.close then page.close(page) end
-  page.frame:Hide()
+  page.frame:Hide() page.strip:Hide()
   panel:Hide()
   PaintTabs()
   local tab = BlizzardTab()
-  if tab and PanelTemplates_SelectTab then PanelTemplates_SelectTab(tab) end
+  if tab then PanelTemplates_SelectTab(tab) end
+  if AuctionHouseFrame.UpdateTitle then AuctionHouseFrame:UpdateTitle() end   -- Blizzard's own title again
 end
 
 local waiting = {}
@@ -70,22 +72,25 @@ function ns.OpenAHTab(key)
   if current then
     local old = pages[current]
     if old.close then old.close(old) end
-    old.frame:Hide()
+    old.frame:Hide() old.strip:Hide()
     K.CloseMenu()
   end
   current, ns.ahTab = key, key
   local page = pages[key]
   if not page.frame then
-    page.frame = CreateFrame("Frame", nil, panel)
-    page.frame:SetPoint("TOPLEFT", 10, -48)
-    page.frame:SetPoint("BOTTOMRIGHT", -10, 10)
-    page.build(page, page.frame)
+    page.frame = K.New("Frame", panel)
+    page.frame:SetPoint("TOPLEFT", 4, -5)
+    page.frame:SetPoint("BOTTOMRIGHT", -4, 1)
+    page.strip = K.New("Frame", panel.strip)
+    page.strip:SetPoint("TOPLEFT", 4, -1)
+    page.strip:SetPoint("BOTTOMRIGHT", -4, 1)
+    page.build(page, page.frame, page.strip)
   end
-  header:SetText(({ shop = "Shopping", sell = "Selling", cancel = "Cancelling", home = "Scan and settings" })[key])
-  page.frame:Show()
+  page.frame:Show() page.strip:Show()
   panel:Show()
+  if AuctionHouseFrame.SetTitle then AuctionHouseFrame:SetTitle(TITLES[key]) end
   local tab = BlizzardTab()
-  if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end   -- so it can be clicked to go back
+  if tab then PanelTemplates_DeselectTab(tab) end   -- so it can be clicked to go back
   PaintTabs()
   if page.open then page.open(page) end
   ns.RestJobs()
@@ -105,54 +110,53 @@ function ns.PlaceAHTabs()
     local b = buttons[t[1]]
     local show = ns.Setting(t[3])
     b:SetShown(show)
-    if show then shown[#shown + 1] = b width = width + b:GetWidth() + 4 end
+    if show then shown[#shown + 1] = b width = width + b:GetWidth() + 3 end
   end
   if current and not buttons[current]:IsShown() then ns.CloseAHTab() end
   local last = ah.Tabs[#ah.Tabs]
   local right, edge = last:GetRight(), ah:GetRight()
   -- beside Blizzard's tabs if there's room, or else in a row of their own underneath
-  local below = OtherTabs() or not right or not edge or right + 8 + width > edge - 184
+  local below = OtherTabs() or not right or not edge or right + width > edge
   for i, b in ipairs(shown) do
     b:ClearAllPoints()
-    if i > 1 then b:SetPoint("LEFT", shown[i - 1], "RIGHT", 4, 0)
-    elseif below then b:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 14, -32)
-    else b:SetPoint("LEFT", last, "RIGHT", 8, 1) end
+    if i > 1 then b:SetPoint("TOPLEFT", shown[i - 1], "TOPRIGHT", 3, 0)
+    elseif below then b:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 20, -28)
+    else b:SetPoint("TOPLEFT", last, "TOPRIGHT", 3, 0) end
   end
 end
 
 local function Build(ah)
-  panel = K.Box(ah, "window")
-  panel:SetAllPoints(ah)
-  panel:SetFrameLevel(ah:GetFrameLevel() + 600)   -- above Blizzard's border (500) and close button (510)
+  -- above everything on Blizzard's pages (their highest part is at 350), under its portrait (400) and border (500)
+  local level = ah.PortraitContainer and ah.PortraitContainer:GetFrameLevel() - 30 or ah:GetFrameLevel() + 370
+  panel = CreateFrame("Frame", nil, ah)
+  panel.native = true
+  panel:SetFrameLevel(level)
+  panel:SetPoint("TOPLEFT", 2, -21)
+  panel:SetPoint("BOTTOMRIGHT", -2, 28)
   panel:EnableMouse(true)
   panel:Hide()
-  local head = K.Tex(panel, "BORDER", "panel")
-  head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT") head:SetHeight(38)
-  local logo = panel:CreateTexture(nil, "ARTWORK")
-  logo:SetSize(24, 24)
-  logo:SetPoint("TOPLEFT", 10, -7)
-  logo:SetTexture(ns.ICON)
-  local title = K.Font(panel, "big")
-  title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-  title:SetText(T.NAME)
-  header = K.Font(panel, "title", "muted")
-  header:SetPoint("LEFT", title, "RIGHT", 10, 0)
-  local close = K.Button(panel, 22, "×", "bare")
-  close:SetHeight(22)
-  close.closes = true
-  close:SetPoint("TOPRIGHT", -8, -8)
-  close:SetScript("OnClick", function() C_AuctionHouse.CloseAuctionHouse() end)
-  panel.house = K.Font(panel, "small", "muted", "RIGHT")
-  panel.house:SetPoint("RIGHT", close, "LEFT", -10, 0)
+  K.Native.Stone(panel, true)
+  panel.strip = K.New("Frame", panel)   -- right of your gold; Blizzard's own page has a button here
+  panel.strip:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 178, 28)
+  panel.strip:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -2, 4)   -- the tabs start here
+  panel.strip:EnableMouse(true)
+  K.Native.Stone(panel.strip)
 
+  -- The template adds each tab to its parent's list of tabs. That must not be Blizzard's, so ours have a parent
+  -- of their own.
+  local holder = CreateFrame("Frame", nil, ah)
+  holder:SetAllPoints()
+  holder:SetFrameLevel(ah:GetFrameLevel())
+  holder.tabPadding, holder.minTabWidth = 20, 70   -- as Blizzard's own on this window
   for _, t in ipairs(TABS) do
-    local b = K.Button(ah, 60, t[2])
-    b:SetWidth(floor(b.label:GetStringWidth()) + 26)
-    b:SetHeight(26)
-    b.line = K.Tex(b, "ARTWORK", "accent")
-    b.line:SetHeight(2)
-    b.line:SetPoint("BOTTOMLEFT") b.line:SetPoint("BOTTOMRIGHT")
-    b:SetScript("OnClick", function() ns.OpenAHTab(t[1]) end)
+    local b = CreateFrame("Button", nil, holder, "PanelTabButtonTemplate")
+    b.tabKey, b.label = t[1], b.Text
+    b:SetText(t[2])
+    PanelTemplates_TabResize(b, holder.tabPadding, nil, holder.minTabWidth)
+    b:SetScript("OnClick", function()
+      PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+      ns.OpenAHTab(t[1])
+    end)
     buttons[t[1]] = b
   end
   PaintTabs()
@@ -182,7 +186,6 @@ function ns.AttachTabs()
   local ah = AuctionHouseFrame
   if not ah or not ah.Tabs then return end
   if not panel then Build(ah) end
-  panel.house:SetText(ns.HouseName())
   ns.PlaceAHTabs()
 end
 

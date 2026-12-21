@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local K, T = ns.UI, ns.Theme
-local Money = ns.Money
+local Money = ns.Coins
 
 local page = { depends = { mine = true, prices = true, settings = true, house = true } }
 local f, rows, chosen = {}, {}, nil
@@ -34,7 +34,7 @@ local function Cancel(r)
   else page:refresh({}) end
 end
 
-function page:build(parent)
+function page:build(parent, strip)
   f.table = K.Table(parent, {
     id = "auctions",
     columns = {
@@ -63,22 +63,57 @@ function page:build(parent)
     click = function(r) chosen = chosen ~= r.id and r.id or nil guard:Reset() page:refresh({}) end,
     enter = function(r, line) ns.ItemTip(line, r.key, r.a.link) end,
   })
-  f.table:SetPoint("TOPLEFT") f.table:SetPoint("BOTTOMRIGHT", 0, 62)
-  f.info = K.Line(parent, "small", "muted")
-  f.info:SetPoint("BOTTOMLEFT", 2, 38) f.info:SetPoint("BOTTOMRIGHT", -2, 38)
-  f.check = K.Button(parent, 170, "Check for undercuts")
-  f.check:SetPoint("BOTTOMLEFT", 0, 4)
+  f.table:SetPoint("TOPLEFT", 0, -32) f.table:SetPoint("BOTTOMRIGHT", 0, 154)
+  f.info = K.Line(parent, "small", "text")
+  f.info:SetPoint("TOPLEFT", 62, -7) f.info:SetPoint("TOPRIGHT", -4, -7)
+  -- the chosen auction, or the first one, and its market
+  local d = K.Box(parent, "panel")
+  d:SetPoint("BOTTOMLEFT") d:SetPoint("BOTTOMRIGHT") d:SetHeight(150)
+  f.detail = d
+  f.chart = ns.ItemChart(d, 336)
+  f.chart:SetPoint("TOPLEFT", 10, -24)
+  local a = K.Font(d, "small", "label")
+  a:SetPoint("TOPLEFT", 10, -8) a:SetText("Lowest price, last 14 days")
+  f.name = K.Line(d, "title")
+  f.name:SetPoint("TOPLEFT", 362, -8) f.name:SetPoint("TOPRIGHT", -12, -8)
+  f.lines = {}
+  for i, text in ipairs({ "Market", "Yours", "Cheapest now", "Cheaper ones", "Time left", "What to do" }) do
+    local l = K.Font(d, "small", "label")
+    l:SetPoint("TOPLEFT", 362, -11 - i * 19) l:SetText(text)
+    local v = K.Line(d, "small", "text")
+    v:SetPoint("TOPLEFT", 456, -11 - i * 19) v:SetPoint("TOPRIGHT", -12, -11 - i * 19)
+    f.lines[i] = v
+  end
+  f.check = K.Button(strip, 170, "Check for undercuts")
+  f.check:SetPoint("LEFT")
   f.check:SetScript("OnClick", ns.CheckUndercuts)
   K.Tip(f.check, "Check for undercuts", "Looks up the listings of each item you're selling, one after another.")
-  f.next = K.Button(parent, 210, "Cancel next", "main")
+  f.next = K.Button(strip, 210, "Cancel next", "main")
   f.next:SetPoint("LEFT", f.check, "RIGHT", 8, 0)
   f.next:SetScript("OnClick", function() Cancel(ns.NextToCancel(rows)) end)
   K.Tip(f.next, "Cancel next", "Each click cancels one undercut auction. It comes back by mail and you lose its deposit.")
-  f.this = K.Button(parent, 170, "Cancel the selected one")
+  f.this = K.Button(strip, 170, "Cancel the selected one")
   f.this:SetPoint("LEFT", f.next, "RIGHT", 8, 0)
   f.this:SetScript("OnClick", function()
     for _, r in ipairs(rows) do if r.id == chosen then Cancel(r) return end end
   end)
+end
+
+local function Detail(r)
+  f.detail:SetShown(r ~= nil)
+  if not r then return end
+  local s = ns.StatsOr(ns.Store():Stats(r.key, ns.Now()), ns.Context(), r.key)
+  local _, red, green, blue = ns.ItemLook(nil, r.quality)
+  f.name:SetText(r.name or "...")
+  if red then f.name:SetTextColor(red, green, blue) else K.TextColor(f.name, "text") end
+  f.chart:Set(r.key, s)
+  local each = r.qty > 1 and " each" or ""
+  f.lines[1]:SetText(ns.NormalText(s))
+  f.lines[2]:SetText(("%d at %s%s"):format(r.qty, Money(r.unit), each))
+  f.lines[3]:SetText(r.cheapest and Money(r.cheapest) .. each or r.state == "ok" and "yours" or "not checked yet")
+  f.lines[4]:SetText((r.ahead or 0) > 0 and ("%d listed before yours"):format(r.ahead) or r.state == "unknown" and "not checked yet" or "none")
+  f.lines[5]:SetText((r.left and TimeLeft(r.left) or "not known") .. ("  ·  cancelling costs %s"):format(r.cost > 0 and Money(r.cost) or "only the deposit"))
+  f.lines[6]:SetText(State(r))
 end
 
 function page:refresh()
@@ -98,6 +133,7 @@ function page:refresh()
   for i, r in ipairs(rows) do order[r] = i end
   table.sort(rows, function(a, b) if RANK[a.state] ~= RANK[b.state] then return RANK[a.state] < RANK[b.state] end return order[a] < order[b] end)
   f.table:SetRows(rows, true)
+  Detail(picked or rows[1])
 
   local C = ns.check
   f.check:SetText(C.running and "Stop checking" or "Check for undercuts")

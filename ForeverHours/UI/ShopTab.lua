@@ -2,7 +2,7 @@
 local _, ns = ...
 
 local K, T = ns.UI, ns.Theme
-local Money = ns.Money
+local Money = ns.Coins
 local max, min = math.max, math.min
 
 local listIndex = 1
@@ -64,7 +64,7 @@ end
 
 local function ShowFilterCount()
   local n = CountFilters()
-  f.filterBtn:SetText(n > 0 and T.Color("accent", "Filters (" .. n .. ")") or "Filters")
+  f.filterBtn:SetText(n > 0 and "Filters (" .. n .. ")" or "Filters")
 end
 
 local function SearchTyped()
@@ -78,15 +78,15 @@ local function SearchTyped()
 end
 
 local function BuildFilters(parent)
-  local box = K.Box(parent, "panel")
-  box:SetSize(330, 206)
+  local box = K.Box(parent, "panel", "dialog")
+  box:SetSize(344, 218)
   box:SetFrameLevel(parent:GetFrameLevel() + 40)
   box:EnableMouse(true)
   box:Hide()
-  local y = -12
+  local y = -18
   local function Label(text)
-    local l = K.Font(box, "small", "muted")
-    l:SetPoint("TOPLEFT", 12, y - 5)
+    local l = K.Font(box, "small", "label")
+    l:SetPoint("TOPLEFT", 18, y - 5)
     l:SetText(text)
   end
   local drops, numbers = {}, {}
@@ -141,7 +141,7 @@ local function BuildFilters(parent)
     p[1].OnEnter = SearchTyped
   end
   local clear = K.Button(box, 88, "Clear all")
-  clear:SetPoint("BOTTOMRIGHT", -12, 12)
+  clear:SetPoint("BOTTOMRIGHT", -16, 16)
   clear:SetScript("OnClick", function()
     filters = {}
     for _, d in ipairs(drops) do d:Update() end
@@ -202,21 +202,18 @@ local function ListMenu(owner)
 end
 
 local function BuildLists(parent)
-  local box = K.Box(parent, "panel")
-  box:SetWidth(196)
-  box:SetPoint("TOPLEFT") box:SetPoint("BOTTOMLEFT")
-  f.pick = K.Dropdown(box, 140, function()
+  f.pick = K.Dropdown(parent, 108, function()
     local out = {}
     for i, l in ipairs(ns.Lists()) do out[i] = { i, l.name } end
     return out
   end, function() return listIndex end, function(i) listIndex = i f.entries.offset = 0 page:refresh({}) end)
-  f.pick:SetPoint("TOPLEFT", 8, -8)
-  f.more = K.Button(box, 36, "...")
-  f.more:SetPoint("LEFT", f.pick, "RIGHT", 4, 0)
+  f.pick:SetPoint("TOPLEFT", 60, -2)
+  f.more = K.Button(parent, 26, "...")
+  f.more:SetPoint("LEFT", f.pick, "RIGHT", 2, 0)
   f.more:SetScript("OnClick", function(self) ListMenu(self) end)
   K.Tip(f.more, "This list", "New, rename, move, delete, import and export.")
-  f.entries = K.Table(box, {
-    id = "entries", row = 20,
+  f.entries = K.Table(parent, {
+    id = "entries",
     columns = { { key = "name", title = "Item or search", flex = true, fixed = true, text = function(r) return r.label end } },
     empty = function()
       return listIndex == 1 and "Nothing starred yet. Star an item with the button below the results, or in the main window."
@@ -227,15 +224,18 @@ local function BuildLists(parent)
         K.Menu(f.entries, { { text = r.label, title = true }, { text = "Remove from list", onClick = function() ns.RemoveFromList(listIndex, r.e) end } }, 180)
       else picked = nil ns.SearchFor({ r.e }, r.label) end
     end,
+    enter = function(r, line)
+      GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
+      GameTooltip:SetText(T.Color("text", r.label))
+      K.TipLine(GameTooltip, T.Color("muted", "Click: search just this one. Right-click: remove it."))
+      GameTooltip:Show()
+    end,
   })
-  f.entries:SetPoint("TOPLEFT", 8, -40)
-  f.entries:SetPoint("BOTTOMRIGHT", -8, 72)
-  local hint = K.Font(box, "tiny", "muted")
-  hint:SetPoint("BOTTOMLEFT", 8, 40) hint:SetPoint("BOTTOMRIGHT", -8, 40)
-  hint:SetText("Click: search just that one. Right-click: remove.")
-  hint:SetHeight(26)
-  f.searchList = K.Button(box, 180, "Search this list", "main")
-  f.searchList:SetPoint("BOTTOMLEFT", 8, 8)
+  f.entries:SetPoint("TOPLEFT", 0, -32)
+  f.entries:SetPoint("BOTTOMLEFT", 0, 26)
+  f.entries:SetWidth(196)
+  f.searchList = K.Button(parent, 196, "Search this list", "main")
+  f.searchList:SetPoint("BOTTOMLEFT", 0, 0)
   f.searchList:SetScript("OnClick", function()
     if ns.search.running then ns.StopSearch() return end
     picked = nil
@@ -314,7 +314,7 @@ end
 
 local function BuildDetail(parent)
   local d = K.Box(parent, "panel")
-  d:SetPoint("BOTTOMLEFT", 204, 24) d:SetPoint("BOTTOMRIGHT", 0, 24)
+  d:SetPoint("BOTTOMLEFT", 204, 0) d:SetPoint("BOTTOMRIGHT", 0, 0)
   d:SetHeight(176)
   f.detail = d
   f.dname = K.Line(d, "title")
@@ -328,7 +328,7 @@ local function BuildDetail(parent)
     columns = {
       { key = "unit", title = "Each", flex = true, justify = "RIGHT", fixed = true, text = function(r) return Money(r.unit) end },
       { key = "qty", title = "Listed", width = 56, justify = "RIGHT", fixed = true, text = function(r) return r.qty end },
-      { key = "own", title = "", width = 44, fixed = true, text = function(r) return r.own and T.Color("accent", "yours") or "" end },
+      { key = "own", title = "", width = 44, fixed = true, text = function(r) return r.own and T.Color("title", "yours") or "" end },
     },
     empty = function() return picked and (listings.loaded and "None for sale." or "Loading...") or "" end,
     selected = function(r) return r == choice end,
@@ -344,7 +344,7 @@ local function BuildDetail(parent)
     end,
   })
   f.offers:SetPoint("TOPLEFT", 286, -8)
-  f.offers:SetSize(282, 88)
+  f.offers:SetSize(290, 92)
   f.star = K.Button(d, 90, "")
   f.star:SetPoint("BOTTOMRIGHT", -8, 8)
   f.star:SetScript("OnClick", function()
@@ -355,17 +355,17 @@ local function BuildDetail(parent)
     else ns.AddToList(listIndex, entry) end
   end)
   K.Tip(f.star, function() end, function() return "Adds this exact item to the list on the left, or takes it off." end)
-  f.qtyLabel = K.Font(d, "small", "muted")
-  f.qtyLabel:SetPoint("TOPLEFT", 286, -107)
+  f.qtyLabel = K.Font(d, "small", "label")
+  f.qtyLabel:SetPoint("TOPLEFT", 288, -109)
   f.qtyLabel:SetText("How many")
   f.qty = K.Number(d, 60)
-  f.qty:SetPoint("LEFT", f.qtyLabel, "RIGHT", 6, 0)
+  f.qty:SetPoint("LEFT", f.qtyLabel, "RIGHT", 11, 0)
   f.qty.OnEdit = function() ns.ResetBuy() guard:Reset() page:refresh({}) end
   f.cost = K.Line(d, "small", "text")
   f.cost:SetPoint("LEFT", f.qty, "RIGHT", 8, 0)
   f.cost:SetWidth(150)
   f.note = K.Font(d, "tiny", "muted")
-  f.note:SetPoint("TOPLEFT", 286, -124) f.note:SetPoint("TOPRIGHT", -8, -124)
+  f.note:SetPoint("TOPLEFT", 288, -126) f.note:SetPoint("TOPRIGHT", -8, -126)
   f.note:SetHeight(24) f.note:SetJustifyV("TOP") f.note:SetMaxLines(2)
   f.buy = K.Button(d, 184, "Buy", "main")
   f.buy:SetPoint("BOTTOMLEFT", 286, 8)
@@ -439,10 +439,10 @@ local function RefreshDetail()
 end
 
 -------------------------------------------------------------------- the page
-function page:build(parent)
+function page:build(parent, strip)
   BuildLists(parent)
-  f.search = K.Input(parent, 230, "Search the auction house")
-  f.search:SetPoint("TOPLEFT", 204, 0)
+  f.search = K.Input(parent, 222, "Search the auction house")
+  f.search:SetPoint("TOPLEFT", 209, 0)
   f.search:SetHeight(24)
   f.search.OnEnter = SearchTyped
   f.exact = K.Check(parent, "Exact", function() return f.exact and f.exact.on end, function(v) f.exact.on = v end)
@@ -469,13 +469,12 @@ function page:build(parent)
   BuildDetail(parent)
   BuildResults(parent)
   f.results:SetPoint("TOPLEFT", 204, -32)
-  f.results:SetPoint("BOTTOMRIGHT", 0, 208)
-  f.status = K.Line(parent, "small", "muted")
-  f.status:SetPoint("BOTTOMLEFT", 206, 3)
-  f.status:SetWidth(470)
-  f.csv = K.Button(parent, 90, "Export CSV")
-  f.csv:SetHeight(18)
-  f.csv:SetPoint("BOTTOMRIGHT")
+  f.results:SetPoint("BOTTOMRIGHT", 0, 180)
+  f.csv = K.Button(strip, 100, "Export CSV")
+  f.csv:SetPoint("RIGHT")
+  f.status = K.Line(strip, "small", "muted")
+  f.status:SetPoint("LEFT", 4, 0)
+  f.status:SetPoint("RIGHT", f.csv, "LEFT", -8, 0)
   f.csv:SetScript("OnClick", function()
     K.Dialog({ title = "Results as CSV", multi = true, readonly = true, button = "Done", text = ns.ResultsCSV(),
       note = "Press Ctrl+C to copy, then paste it into a spreadsheet. Prices are in copper." })

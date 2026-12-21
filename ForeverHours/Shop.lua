@@ -491,7 +491,7 @@ end
 
 local function Bought()
   local name = ns.ItemName(buy.itemID) or "it"
-  local text = ("Bought %d x %s for %s."):format(buy.qty, name, ns.Money(buy.total))
+  local text = ("Bought %d x %s for %s."):format(buy.qty, name, ns.Coins(buy.total))
   buy.itemID, buy.qty, buy.unit, buy.total, buy.auction, buy.commodity = nil, nil, nil, nil, nil, nil
   SetBuy(nil, text, "good")
   ns.Emit("bought")

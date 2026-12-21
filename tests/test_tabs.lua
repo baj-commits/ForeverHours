@@ -25,7 +25,7 @@ return function(T)
       if f then return f end
     end
   end
-  local function Strip(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local function Strip(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|A:coin%-(%a).-|a", "%1")) end
   local function Button(root, text)
     local function Find(exact)
       return Seek(root, function(f)
@@ -62,7 +62,7 @@ return function(T)
     local ns = Start(W, opts.items or Items(W.ns), opts.db)
     W:OpenAH() W:Advance(1)
     if opts.tab then
-      W:Click(assert(Seek(W.G.AuctionHouseFrame, function(f) return f.line and f.label and f.label:GetText() == opts.tab end)))
+      W:Click(assert(Seek(W.G.AuctionHouseFrame, function(f) return f.tabKey and f.label:GetText() == opts.tab end)))
       W:Advance(1)
     end
     return W, ns
@@ -76,10 +76,10 @@ return function(T)
     for k, v in pairs(ah) do if type(k) == "string" and not k:find("^__") then before[k] = v end end
     for _, t in ipairs({ "Shopping", "Selling", "Cancelling", "ForeverHours" }) do Press(W, t) end
     eq(ns.ahTab, "home") eq(ah.selectedTab, 1)
-    for k, v in pairs(ah) do if type(k) == "string" and not k:find("^__") then assert(before[k] == v, "changed Blizzard's " .. k) end end
+    for k, v in pairs(ah) do if type(k) == "string" and not k:find("^__") and k ~= "title" then assert(before[k] == v, "changed Blizzard's " .. k) end end
     -- its own tabs still work, also the one that was open before
     W:Click(ah.BuyTab) W:Advance(0.5)
-    eq(ns.ahTab, nil) eq(ah.CategoriesList:IsShown(), true) eq(ah.BuyTab.selected, true)
+    eq(ns.ahTab, nil) eq(ah.CategoriesList:IsShown(), true) eq(ah.BuyTab.selected, true) eq(ah.title, "Browse Auctions", "its own title again")
     Press(W, "Selling")
     W:Click(ah.AuctionsTab) W:Advance(0.5)
     eq(ns.ahTab, nil) eq(ah.AuctionsFrame:IsShown(), true) eq(ah.AuctionsTab.selected, true)
@@ -429,7 +429,8 @@ return function(T)
     local W, ns = Go({ tab = "ForeverHours" })
     local S = W.G.ForeverHoursDB.settings
     local function Check(text) W:Click(assert(Button(W.G.AuctionHouseFrame, text), text)) W:Advance(0.3) end
-    for text, key in pairs({ ["Prices in item tooltips"] = "tooltip", ["Dock it beside"] = "dock", ["Scan when I open"] = "autoScan", ["After posting"] = "sellNext",
+    for text, key in pairs({ ["Prices in item tooltips"] = "tooltip", ["Dock it beside"] = "dock", ["window automatically"] = "openWithAH",
+      ["Scan when I open"] = "autoScan", ["After posting"] = "sellNext",
       ["Show the Flip tab"] = "advanced", ["Use Auctionator"] = "auctionator", ["Sound for new"] = "sound" }) do
       local was = ns.Setting(key)
       Check(text) eq(S[key], not was, key)
@@ -643,7 +644,7 @@ return function(T)
     local W = World({ setup = Market }) W.lateFrame = true
     Start(W, Items(W.ns))
     W:OpenAH() W:Advance(1)
-    assert(Seek(W.G.AuctionHouseFrame, function(f) return f.line and f.label and f.label:GetText() == "Shopping" end))
+    assert(Seek(W.G.AuctionHouseFrame, function(f) return f.tabKey and f.label:GetText() == "Shopping" end))
     W:Check()
   end)
 

@@ -51,6 +51,20 @@ for e in used_enums:
     if e in enums:
         out.append("A.enums.%s = { %s }" % (e, ", ".join("%s = %s" % kv for kv in enums[e])))
 out.append("A.events = set(%s)" % names(events))
+# pictures (atlases) and templates named in Blizzard's own window code, for the look of our auction house pages
+atlases, templates = set(), set()
+for addon in ("Blizzard_AuctionHouseUI", "Blizzard_SharedXML", "Blizzard_Menu", "Blizzard_MoneyFrame"):
+    for path in glob.glob(os.path.join(root, "Interface", "AddOns", addon, "**", "*"), recursive=True):
+        if not path.endswith((".lua", ".xml")) or "Classic" in path.split(os.sep): continue
+        text = open(path, encoding="utf-8", errors="replace").read()
+        atlases.update(re.findall(r'atlas\s*=\s*"([^"%\s]+)"', text, re.I))
+        atlases.update(re.findall(r'"((?:common-|auctionhouse-|minimal-scrollbar-|coin-|!|_)[\w-]+)"', text))
+        if path.endswith(".xml"): templates.update(re.findall(r'name="(\w+)"[^>]*virtual="true"', text))
+ours = set(re.findall(r'[\w!-]+', " ".join(open(p, encoding="utf-8").read() for p in
+           glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ForeverHours", "**", "*.lua"), recursive=True))))
+stems = [w for w in ours if w.startswith(("common-", "auctionhouse-", "minimal-", "!minimal-", "coin-", "_UI-"))]
+out.append("A.atlases = set(%s)   -- those that start like one of ours" % names(a for a in atlases if any(a.startswith(s) for s in stems)))
+out.append("A.templates = set(%s)" % names(t for t in templates if t in ours))
 out.append("return A")
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "forever_api.lua"), "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 print("spaces", {s: len(spaces.get(s, {})) for s in used_spaces}, "widgets", len(widgets), "events", len(events))

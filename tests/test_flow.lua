@@ -120,7 +120,7 @@ return function(T)
     local W = World()
     W:Login(old) W:Advance(1)
     local db = W.G.ForeverHoursDB
-    eq(db.version, 5) eq(db.watch[100], true) eq(db.settings.dealPct, 12) eq(db.settings.minPrice, 500) eq(db.minimap.angle, 200)
+    eq(db.version, 6) eq(db.watch[100], true) eq(db.settings.dealPct, 12) eq(db.settings.minPrice, 500) eq(db.minimap.angle, 200)
     local st = W.ns.Store()
     local s = st:Stats(100, W.now)
     assert(s.base > 1000 and s.base < 1310, "ore price kept")
