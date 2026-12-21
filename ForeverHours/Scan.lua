@@ -105,13 +105,13 @@ local function SaveRows(units, skip, ts, st, ctx, pause)
   local pass = st:ScanBegin(ts)
   local here = st == ns.Store()   -- still at this auction house?
   local oldLadder, oldAt = ns.ladder, ns.ladderAt
-  local ladders, deals, n = {}, 0, 0
+  local ladders, at, deals, n = {}, {}, 0, 0
   for i = 1, #ids do
     local key = ns.Canon(ids[i])
     local list = Ladder(units[ids[i]])
     local lowest, market, qty = ns.Market(list)
     local skipped = skip[ns.ItemIDOf(key)]
-    ladders[key] = list
+    ladders[key], at[key] = list, ts
     here = here and st == ns.Store()
     if lowest >= floorP or st:Head(key) then
       if not skipped then
@@ -145,12 +145,9 @@ local function SaveRows(units, skip, ts, st, ctx, pause)
   st:ScanEnd(pass)
   if st == ns.Store() then
     -- the new listings replace the old, except items you searched since the scan
-    local keys, at = {}, {}
-    for key in pairs(ns.ladderAt) do keys[#keys + 1] = key end
-    for _, key in ipairs(keys) do
-      if ns.ladderAt[key] > ts then ladders[key], at[key] = ns.ladder[key], ns.ladderAt[key] end
+    for key, seen in pairs(ns.ladderAt) do
+      if seen > ts then ladders[key], at[key] = ns.ladder[key], seen end
     end
-    for key in pairs(ladders) do at[key] = at[key] or ts end
     ns.ladder, ns.ladderAt = ladders, at
   end
   return n, deals

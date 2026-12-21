@@ -1,7 +1,7 @@
 -- Settings for luacheck (https://github.com/lunarmodules/luacheck): run "luacheck ForeverHours tests".
 std = "lua51"
 max_line_length = 160
-exclude_files = { "tests/forever_api.lua" }
+exclude_files = { "tests/forever_api.lua", "tests/fixture_1_2_3.lua" }
 
 files["ForeverHours"] = {
   globals = {
