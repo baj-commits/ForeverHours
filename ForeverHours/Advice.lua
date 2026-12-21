@@ -8,7 +8,6 @@ local dateFn = date or os.date
 
 ns.MIN_HOURS_FOR_PATTERN = 4   -- hours of the day with data before we name an item's best hours
 ns.NOW_MAX_AGE = 60 * 60       -- a price older than this is not "now"
-ns.UNDERCUT = 0.01             -- you post ~1% under the cheapest listing
 ns.SATURATED_DAYS = 5          -- more than this many days to sell = "saturated"
 
 function ns.CurrentUTCHour(now) return floor(now / 3600) % 24 end
@@ -46,6 +45,9 @@ end
 local function NowPrice(id, s, ctx)
   local live = ctx.live and ctx.live[id]
   if live and ctx.now - live.ts <= ns.NOW_MAX_AGE then return live.price, live.ts end
+  -- a search or full scan since then didn't find it any more
+  local searched = ctx.ladderAt and ctx.ladderAt[id]
+  if s.lastTs and max(searched or 0, ctx.scannedAt or 0) > s.lastTs then return nil end
   if s.lastTs and ctx.now - s.lastTs <= ns.NOW_MAX_AGE then return s.min, s.lastTs end
 end
 ns.NowPrice = NowPrice
@@ -70,7 +72,7 @@ end
 -- after the AH fee and the deposits you can expect to lose reposting until it sells
 -- ((1-p)/p failed listings on average, capped at 3).
 function ns.NetSale(key, s, ctx, price)
-  price = price or floor(ns.RefPrice(s) * (1 - ns.UNDERCUT))
+  price = price or ns.Undercut(ns.RefPrice(s), ctx)
   local dep = ctx.deposit and ctx.deposit(key) or 0
   local p = ns.PSell(s)
   return floor(price * (100 - ctx.cutPct) / 100 - dep * min(3, (1 - p) / p))
@@ -83,6 +85,12 @@ function ns.Absorb(s)
   return 3
 end
 
+-- How many units are worth listing before the market is full.
+function ns.Sellable(s)
+  if not s or s.turn == nil then return math.huge end
+  return floor(s.turn * ns.SATURATED_DAYS)
+end
+
 -- Days to sell `mine` units when `ahead` units are listed at or below your price.
 function ns.DaysToSell(s, ahead, mine)
   if not s or s.turn == nil then return nil end
@@ -92,14 +100,14 @@ end
 
 -- Only thin data gets a label; good data needs no badge.
 function ns.ConfLabel(c)
-  if c and c < 0.4 then return "|cffff7a6bfew sightings - rough guess|r" end
+  if c and c < 0.4 then return ns.Theme.Color("bad", "few sightings - rough guess") end
   return ""
 end
 
 function ns.TrendText(s)
   if not s then return "" end
-  if s.trend == 1 then return "|cffffc857rising|r" end
-  if s.trend == -1 then return "|cff4f8fd0falling|r" end
+  if s.trend == 1 then return ns.Theme.Color("warn", "rising") end
+  if s.trend == -1 then return ns.Theme.Color("cheap", "falling") end
   return ""
 end
 
@@ -146,10 +154,10 @@ function ns.ExternalText(source, ageDays, short)
   if not source then return "" end
   ageDays = ageDays or 0
   if short then
-    return ("|cffffc857%s · %s|r"):format(source, ageDays < 1 and "today" or ("%dd ago"):format(ageDays))
+    return ns.Theme.Color("warn", ("%s · %s"):format(source, ageDays < 1 and "today" or ("%dd ago"):format(ageDays)))
   end
   local when = ageDays < 1 and "today" or ageDays < 2 and "yesterday" or ("%d days ago"):format(ageDays)
-  return ("|cffffc857price from %s, seen %s|r"):format(source, when)
+  return ns.Theme.Color("warn", ("price from %s, seen %s"):format(source, when))
 end
 
 local function Row(id, s)
@@ -208,22 +216,25 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
     return qty, cost, value, cheapest, highest, exact, ahQty
   end
 
-  local post = trusted and floor(ns.RefPrice(s) * (1 - ns.UNDERCUT)) or 0
+  local post = trusted and ns.Undercut(ns.RefPrice(s), ctx) or 0
   local net = trusted and ns.NetSale(id, s, ctx, post) or 0
   local qty, cost, value, cheapest, highest, exact, ahQty = pass(net)
   if qty == 0 then return nil end
   local ahead
   if ahQty > 0 and ladder then
     -- after you buy, the cheapest listing you DIDN'T buy sets the price you compete with: units left
-    -- at the price you stopped at, or else the next listing above it
-    local nextP, atHighest = nil, 0
-    for _, u in ipairs(ladder) do
-      if u[1] == highest then atHighest = atHighest + u[2] end
-      if u[1] > highest and (not nextP or u[1] < nextP) then nextP = u[1] end
-    end
-    if atHighest > takenAtHighest then nextP = highest end
-    if nextP and nextP < ns.RefPrice(s) then
-      post = floor(nextP * (1 - ns.UNDERCUT))
+    -- at the price you stopped at, or else the next listing above it. A lower resale price can mean
+    -- buying fewer, which leaves cheaper listings behind, so repeat until it settles.
+    while ahQty > 0 do
+      local nextP, atHighest = nil, 0
+      for _, u in ipairs(ladder) do
+        if u[1] == highest then atHighest = atHighest + u[2] end
+        if u[1] > highest and (not nextP or u[1] < nextP) then nextP = u[1] end
+      end
+      if atHighest > takenAtHighest then nextP = highest end
+      local lower = nextP and nextP < ns.RefPrice(s) and ns.Undercut(nextP, ctx) or post
+      if lower >= post then break end
+      post = lower
       net = ns.NetSale(id, s, ctx, post)
       qty, cost, value, cheapest, highest, exact, ahQty = pass(net)
       if qty == 0 then return nil end
@@ -248,10 +259,11 @@ function ns.DealFor(id, units, s, ctx, vendorPrice, src, ts, ladder)
 end
 
 -------------------------------------------------------------------- posting price
--- From the listings you last saw (not yours): 1c under the cheapest, unless it's a lone cheap listing
+-- From the listings you last saw (not yours): just under the cheapest, unless it's a lone cheap listing
 -- well under normal - then post just under the next price instead of racing it down.
-function ns.PostPrice(s, ladder, liveMin)
-  local cap = floor(1.2 * max(ns.RefPrice(s), s.usual or 0))   -- never value above ~normal
+-- Returns price, reason, hold (everything listed is very cheap), stale (no recent listings).
+function ns.PostPrice(s, ladder, liveMin, ctx)
+  local cap = ns.RoundPrice(1.2 * max(ns.RefPrice(s), s.usual or 0), ctx)   -- never value above ~normal
   local function capped(p, why)
     if p > cap then return cap, "capped near normal price" end
     return p, why
@@ -262,16 +274,16 @@ function ns.PostPrice(s, ladder, liveMin)
   table.sort(prices)
   local ref = ns.RefPrice(s)
   local lowest = prices[1]
-  if not lowest then return floor(ref * (1 - ns.UNDERCUT)), "no recent prices - scan first", false, true end
-  if lowest >= ref * 0.85 then return capped(max(1, lowest - 1), "1c under the cheapest") end
+  if not lowest then return ns.Undercut(ref, ctx), "no recent prices - scan first", false, true end
+  if lowest >= ref * 0.85 then return capped(ns.Undercut(lowest, ctx), ns.UndercutText(ctx, lowest) .. " the cheapest") end
   for i = 2, #prices do
-    if prices[i] >= ref * 0.85 then return capped(max(1, prices[i] - 1), "ignoring very cheap listing(s)") end
+    if prices[i] >= ref * 0.85 then return capped(ns.Undercut(prices[i], ctx), "ignoring very cheap ones") end
   end
-  return floor(ref * (1 - ns.UNDERCUT)), "everything listed is very cheap", true
+  return ns.Undercut(ref, ctx), "everything listed is very cheap", true
 end
 
--- Units listed at or below your price (you normally post 1c under the cheapest, so usually 0).
-local function UnitsAhead(ladder, price)
+-- Units listed at or below your price (you normally post just under the cheapest, so usually 0).
+function ns.UnitsAhead(ladder, price)
   if not ladder then return 0 end
   local n = 0
   for _, u in ipairs(ladder) do if u[1] <= price then n = n + u[2] end end
@@ -293,10 +305,15 @@ function ns.BuildSell(bag, stats, ctx)
       local ladder = ctx.ladder and ctx.ladder[b.id]
       local live = ctx.live and ctx.live[b.id]
       local hold
-      r.post, r.postWhy, hold, r.stale = ns.PostPrice(s, ladder, live and ctx.now - live.ts <= 3600 and live.price or nil)
+      r.goodHour = r.highPct and s.hours[cur] and s.hours[cur] >= r.highPct - 3 or false   -- only if this hour is known
+      r.post, r.postWhy, hold, r.stale = ns.PostPrice(s, ladder, live and ctx.now - live.ts <= 3600 and live.price or nil, ctx)
       r.ahEach = ns.NetSale(b.id, s, ctx, r.post)
-      r.days = ns.DaysToSell(s, UnitsAhead(ladder, r.post), b.count)
-      r.value = max(r.ahEach, r.vendorEach) * b.count
+      r.days = ns.DaysToSell(s, ns.UnitsAhead(ladder, r.post), b.count)
+      -- only as many as the market takes in SATURATED_DAYS days count at the auction price; the rest is
+      -- worth what a vendor pays. Unknown sales speed: all of them count, marked as an estimate.
+      r.sellable = min(b.count, ns.Sellable(s))
+      r.estimate = s.turn == nil or s.external ~= nil
+      r.value = max(r.ahEach, r.vendorEach) * r.sellable + r.vendorEach * (b.count - r.sellable)
       if r.vendorEach > 0 and r.vendorEach >= r.ahEach then
         r.advice = "vendor"
       elseif ns.DoesNotSell(s) then
@@ -390,9 +407,10 @@ function ns.BuildShop(watch, stats, ctx)
 end
 
 -------------------------------------------------------------------- farming
-function ns.BuildFarm(stats, ctx)
+function ns.BuildFarm(stats, ctx, pause)
   local out = {}
   for id, s in pairs(stats) do
+    if pause then pause() end
     local gatherable = not ctx.isGatherable or ctx.isGatherable(id)
     if gatherable and ns.RefPrice(s) >= ctx.minPrice and s.nobs >= ns.MIN_OBS_FOR_USUAL
        and s.turn and s.turn >= max(0.5, ctx.minTurn) then
@@ -405,18 +423,19 @@ function ns.BuildFarm(stats, ctx)
       if r.each > 0 then out[#out + 1] = r end
     end
   end
-  table.sort(out, function(a, b) return a.score > b.score end)
+  ns.Sort(out, function(a, b) return a.score > b.score end, pause)
   return out
 end
 
 -------------------------------------------------------------------- flip (advanced)
-function ns.BuildFlip(stats, ctx)
+function ns.BuildFlip(stats, ctx, pause)
   local out = {}
   for id, s in pairs(stats) do
+    if pause then pause() end
     if Eligible(s, ctx) and s.turn and s.turn >= 1 then
       local r = Row(id, s)
       if r.lowH then
-        r.net = ns.NetSale(id, s, ctx, floor(r.highPrice * (1 - ns.UNDERCUT))) - r.lowPrice
+        r.net = ns.NetSale(id, s, ctx, ns.Undercut(r.highPrice, ctx)) - r.lowPrice
         if r.net > 0 and r.gapPct >= ctx.flipPct then
           r.netPct = floor(r.net * 100 / max(1, r.lowPrice) + 0.5)
           r.score = r.net * min(s.turn, 50) * (s.conf or 1)
@@ -425,7 +444,7 @@ function ns.BuildFlip(stats, ctx)
       end
     end
   end
-  table.sort(out, function(a, b) return a.score > b.score end)
+  ns.Sort(out, function(a, b) return a.score > b.score end, pause)
   return out
 end
 

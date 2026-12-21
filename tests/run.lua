@@ -1,12 +1,16 @@
--- ForeverHours offline tests for History.lua and Advice.lua (no WoW needed).
+-- ForeverHours offline tests (no WoW needed).
 -- Run from the repository root:   lua5.1 tests/run.lua ForeverHours/
+-- To split the work over several windows, add a part: "1/4" runs the first of four parts, and so on.
 -- (Not listed in the .toc; the game never loads this file.)
 local dir = arg[1] or "ForeverHours/"
 local ns = {}
-for _, f in ipairs({ "History.lua", "Advice.lua" }) do assert(loadfile(dir .. f))("ForeverHours", ns) end
+for _, f in ipairs({ "Theme.lua", "Jobs.lua", "Price.lua", "History.lua", "Advice.lua", "Lists.lua", "Checks.lua", "Craft.lua" }) do assert(loadfile(dir .. f))("ForeverHours", ns) end
 
-local passed, failed = 0, 0
+local passed, failed, count = 0, 0, 0
+local part, parts = (arg[2] or "1/1"):match("^(%d+)/(%d+)$")
 local function test(name, fn)
+  count = count + 1
+  if count % tonumber(parts) ~= tonumber(part) % tonumber(parts) then return end
   local ok, err = pcall(fn)
   if ok then passed = passed + 1 else failed = failed + 1; print("FAIL " .. name .. ": " .. tostring(err)) end
 end
@@ -115,7 +119,7 @@ test("deal resale uses units left at the price you stopped at", function()
   -- 3 cheap units, then normal listings: buy all 3, resell just under the next listing
   local ladder = { { 5000, 3 }, { 9800, 5 } }
   local d = ns.DealFor(1, { { 5000, 3 }, { 9800, 5 } }, s, ctx(), 0, "test", T0, ladder)
-  assert(d, "deal found"); eq(d.qty, 3); eq(d.post, math.floor(9800 * 0.99))
+  assert(d, "deal found"); eq(d.qty, 3); eq(d.post, 9799, "one copper under, as My Bags suggests")
   -- 8 cheap units but you can only sell 5: the 3 you leave at 50s set the resale price -> no deal
   local ladder2 = { { 5000, 8 }, { 9800, 5 } }
   eq(ns.DealFor(1, { { 5000, 8 }, { 9800, 5 } }, s, ctx(), 0, "test", T0, ladder2), nil, "leftover units kill the deal")
@@ -272,6 +276,14 @@ test("bag items without history get the outside price, labelled", function()
   eq(rows[1].id, 9); eq(rows[1].external, "Auctionator"); assert(not rows[1].nodata, "priced")
   eq(rows[2].nodata, true, "no outside price either: still 'not enough data'")
 end)
+
+-------------------------------------------------------------------- the whole addon, in a mock client
+local here = arg[0]:match("^(.*[/\\])") or ""
+local T = { test = test, eq = eq, dir = dir, here = here, pure = ns }
+for _, f in ipairs({ "test_lists.lua", "test_craft.lua", "test_theme.lua", "test_game.lua", "test_review.lua", "test_flow.lua",
+  "test_tabs.lua", "test_crafting.lua", "test_review2.lua", "test_native.lua", "test_layout.lua" }) do
+  dofile(here .. f)(T)
+end
 
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

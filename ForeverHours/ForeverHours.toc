@@ -2,14 +2,45 @@
 ## Title: ForeverHours |cff8a93a3- Created by Baj|r
 ## Notes: Find auction house deals, see what your bags are worth, and learn the best hours to buy and sell on WoW Forever. Created by Baj.
 ## Author: Baj
-## Version: 1.2.3
+## Version: 2.0.0
 ## IconTexture: Interface\AddOns\ForeverHours\Media\ForeverHours
 ## SavedVariables: ForeverHoursDB
 ## OptionalDeps: Auctionator
 ## X-Category: Auction & Economy
 ## AddonCompartmentFunc: ForeverHours_OnCompartmentClick
 
+Theme.lua
+Jobs.lua
+Price.lua
 History.lua
 Advice.lua
+Lists.lua
+Checks.lua
+Craft.lua
 Core.lua
-UI.lua
+Items.lua
+Market.lua
+Scan.lua
+Sniper.lua
+Requests.lua
+Shop.lua
+Sell.lua
+Cancel.lua
+Recipes.lua
+UI\Format.lua
+UI\Controls.lua
+UI\Native.lua
+UI\Detail.lua
+UI\Rows.lua
+UI\Window.lua
+UI\Tooltip.lua
+UI\SellHelper.lua
+UI\Minimap.lua
+UI\AHWindow.lua
+UI\ShopTab.lua
+UI\SellTab.lua
+UI\CancelTab.lua
+UI\HomeTab.lua
+UI\CraftPanel.lua
+UI\Slash.lua
+Events.lua
