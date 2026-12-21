@@ -3,34 +3,27 @@
 local _, ns = ...
 
 local floor, format = math.floor, string.format
-local ACCENT, GOOD, WARN, DIM = ns.ACCENT, ns.GOOD, ns.WARN, ns.DIM
-local Money, Tex, Font, FlatButton, HourText = ns.Money, ns.Tex, ns.Font, ns.FlatButton, ns.HourText
+local GOOD, WARN, DIM = ns.GOOD, ns.WARN, ns.DIM
+local Money, HourText, K, T = ns.Money, ns.HourText, ns.UI, ns.Theme
 
 local ahButton
 local function AHButton()
   local ah = AuctionHouseFrame
   if ah and not ahButton then
-    ahButton = CreateFrame("Button", nil, ah)
-    ahButton:SetSize(170, 26)
+    ahButton = K.Button(ah, 178, "")
+    ahButton:SetHeight(26)
     ahButton:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", 0, -2)
-    ahButton.bg = Tex(ahButton, "BACKGROUND", 0.055, 0.063, 0.08, 0.95)
-    ahButton.bg:SetAllPoints()
-    ahButton.line = Tex(ahButton, "BORDER", ACCENT[1], ACCENT[2], ACCENT[3], 1)
-    ahButton.line:SetPoint("TOPLEFT") ahButton.line:SetPoint("TOPRIGHT") ahButton.line:SetHeight(1)
-    ahButton.hl = Tex(ahButton, "HIGHLIGHT", 1, 1, 1, 0.06)
-    ahButton.hl:SetAllPoints()
     ahButton.icon = ahButton:CreateTexture(nil, "ARTWORK")
     ahButton.icon:SetSize(20, 20)
     ahButton.icon:SetPoint("LEFT", 4, 0)
     ahButton.icon:SetTexture(ns.ICON)
-    ahButton.text = Font(ahButton, 11)
-    ahButton.text:SetPoint("LEFT", ahButton.icon, "RIGHT", 6, 0)
+    ahButton.label:SetPoint("LEFT", 28, 0)
     ahButton:SetScript("OnClick", function() ns.Toggle() end)
-    ahButton.text:SetText("|cff4fc3f7Forever|rHours")
+    ahButton:SetText(T.NAME)
     C_Timer.NewTicker(1, function()
       if not ahButton:IsShown() then return end
       local cd = ns.ScanCooldown()
-      ahButton.text:SetText("|cff4fc3f7Forever|rHours  " .. (cd > 0 and format("%sscan %d:%02d|r", DIM, floor(cd / 60), cd % 60) or (GOOD .. "scan ready|r")))
+      ahButton:SetText(T.NAME .. "  " .. (cd > 0 and format("%sscan %d:%02d|r", DIM, floor(cd / 60), cd % 60) or (GOOD .. "scan ready|r")))
     end)
   end
 end
@@ -41,17 +34,13 @@ end
 local helpers = {}
 local function SellHelper(sellFrame)
   if not sellFrame or helpers[sellFrame] then return end
-  local p = CreateFrame("Frame", nil, sellFrame)
+  local p = K.Box(sellFrame, "window")
   p:SetSize(260, 52)
   p:SetPoint("TOPLEFT", sellFrame, "BOTTOMLEFT", 0, -4)
-  p.bg = Tex(p, "BACKGROUND", 0.055, 0.063, 0.08, 0.95) p.bg:SetAllPoints()
-  p.line = Tex(p, "BORDER", ACCENT[1], ACCENT[2], ACCENT[3], 1)
-  p.line:SetPoint("TOPLEFT") p.line:SetPoint("TOPRIGHT") p.line:SetHeight(1)
   p.icon = p:CreateTexture(nil, "ARTWORK") p.icon:SetSize(18, 18) p.icon:SetPoint("TOPLEFT", 6, -6) p.icon:SetTexture(ns.ICON)
-  p.t1 = Font(p, 11) p.t1:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 6, -1) p.t1:SetWidth(170) p.t1:SetWordWrap(false)
-  p.t2 = Font(p, 10) p.t2:SetPoint("TOPLEFT", p.t1, "BOTTOMLEFT", 0, -4) p.t2:SetWidth(230) p.t2:SetWordWrap(false)
-  p.t2:SetTextColor(0.6, 0.63, 0.7)
-  p.use = FlatButton(p, 54, "Use")
+  p.t1 = K.Line(p, "small") p.t1:SetPoint("TOPLEFT", p.icon, "TOPRIGHT", 6, -1) p.t1:SetWidth(170)
+  p.t2 = K.Line(p, "tiny", "muted") p.t2:SetPoint("TOPLEFT", p.t1, "BOTTOMLEFT", 0, -4) p.t2:SetWidth(230)
+  p.use = K.Button(p, 54, "Use", "main")
   p.use:SetPoint("TOPRIGHT", -6, -6)
   p.use:SetScript("OnClick", function()
     if p.price and sellFrame.PriceInput and sellFrame.PriceInput.SetAmount then
@@ -69,7 +58,7 @@ local function SellHelper(sellFrame)
     local s = key and ns.StatsOr(ns.Store():Stats(key, ns.Now()), ctx, key)
     if not s then
       p.key, p.price = key, nil
-      if key then p.t1:SetText("|cff4fc3f7ForeverHours|r: no prices learned yet") p.t2:SetText("Scan the AH to learn this item") p.use:Hide() p:Show()
+      if key then p.t1:SetText(T.PREFIX .. "no prices learned yet") p.t2:SetText("Scan the AH to learn this item") p.use:Hide() p:Show()
       else p:Hide() end
       return
     end

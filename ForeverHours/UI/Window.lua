@@ -2,21 +2,16 @@
 local _, ns = ...
 
 local floor, format, max, min = math.floor, string.format, math.max, math.min
-local ACCENT, GOOD, WARN, DIM = ns.ACCENT, ns.GOOD, ns.WARN, ns.DIM
-local Money, Tex, Font, FlatButton = ns.Money, ns.Tex, ns.Font, ns.FlatButton
+local GOOD, WARN, DIM = ns.GOOD, ns.WARN, ns.DIM
+local Money, K, T = ns.Money, ns.UI, ns.Theme
 local W, H = 740, 560
 local ROW_H, ROWS = ns.ROW_H, 7
 
-local frame, rows, tabs, list, offset = nil, {}, {}, {}, 0
+local frame, tabs, list, offset, rows = nil, nil, {}, 0, {}
 local active
 
 local TABS = {
-  { key = "deals", label = "Deals" },
-  { key = "shop", label = "Shopping list" },
-  { key = "sell", label = "My Bags" },
-  { key = "farm", label = "Farming" },
-  { key = "help", label = "Help" },
-  { key = "flip", label = "Flip", advanced = true },   -- last, so hiding it leaves no gap
+  { "deals", "Deals" }, { "shop", "Shopping list" }, { "sell", "My Bags" }, { "farm", "Farming" }, { "flip", "Flip" }, { "help", "Help" },
 }
 
 -- What each tab's list is made from (see ns.Changed). Nothing else makes it rebuild or redraw.
@@ -36,7 +31,7 @@ function ns.GettingStarted(sum, now)
   local hoursOk = sum.hours >= ns.MIN_OBS_FOR_USUAL
   local patOk = sum.readyHours >= ns.MIN_HOURS_FOR_PATTERN
   local steps = {
-    Check(sum.hours > 0, "Open the auction house and press |cff4fc3f7Scan|r"),
+    Check(sum.hours > 0, "Open the auction house and press " .. T.Color("accent", "Scan")),
     Check(hoursOk, format("Learn normal prices - scan at %d different hours  (%d/%d)", ns.MIN_OBS_FOR_USUAL,
       min(sum.hours, ns.MIN_OBS_FOR_USUAL), ns.MIN_OBS_FOR_USUAL)),
     Check(sum.turnReady, format("Learn what sells - scan every 15-30 min for an hour  (%d/60 min)", min(sum.watchedMin or 0, 60))),
@@ -44,7 +39,7 @@ function ns.GettingStarted(sum, now)
       ns.MIN_DAYS_PER_HOUR, min(sum.readyHours, ns.MIN_HOURS_FOR_PATTERN), ns.MIN_HOURS_FOR_PATTERN)),
   }
   local done = (sum.hours > 0 and 1 or 0) + (hoursOk and 1 or 0) + (sum.turnReady and 1 or 0) + (patOk and 1 or 0)
-  local L = { format("|cffffffffGetting started  %d/4|r", done) }
+  local L = { T.Color("text", format("Getting started  %d/4", done)) }
   for _, l in ipairs(steps) do L[#L + 1] = l end
   local fill = ns.HoursToFill(sum.hourCounts or {}, now, 5)
   if #fill > 0 and done < 4 then L[#L + 1] = DIM .. "Good times to scan next:|r " .. table.concat(fill, ", ") end
@@ -53,7 +48,7 @@ end
 
 -------------------------------------------------------------------- content
 local statusLogo
-local notesText, headerSub, statusText, emptyText, scanBtn, snipeBtn, scrollThumb
+local notesText, headerSub, statusText, emptyText, scanBtn, snipeBtn, scrollBar, view
 
 local INTRO = {
   deals = "Cheap listings to buy now and resell for %d%%+ profit after the %d%% AH fee. Click one to find it.",
@@ -73,7 +68,8 @@ local function HelpBody(sum, ctx)
   L[#L + 1] = " "
   L[#L + 1] = (ns.GettingStarted(sum, now))
   L[#L + 1] = " "
-  L[#L + 1] = DIM .. "The bar under items is the next 24 hours: |cff4f8fd0blue = cheap|r, |cffe08a3aorange = pricey|r. Hours are your local time."
+  L[#L + 1] = format("%sThe bar under items is the next 24 hours:|r %s%s,|r %s%s. Hours are your local time.|r", DIM,
+    T.Color("cheap", "blue = cheap"), DIM, T.Color("dear", "orange = pricey"), DIM)
   L[#L + 1] = DIM .. "Profits count the AH fee (5%, Blackwater 15%), posting a little under the cheapest, and lost deposits."
   L[#L + 1] = DIM .. "Stars are shared by all your auction houses."
   if ns.Setting("advanced") then
@@ -104,18 +100,11 @@ local function UpdateBar()
   elseif not ns.ahOpen then Set(scanBtn, "Scan")
   elseif cd > 0 then Set(scanBtn, format("Next scan %d:%02d", floor(cd / 60), cd % 60))
   else ready = true Set(scanBtn, "Scan  (ready)") end
-  if ready then
-    scanBtn:Enable()
-    scanBtn.bg:SetColorTexture(0.37, 0.83, 0.55, 0.32)
-  else
-    scanBtn:Disable()
-    scanBtn.bg:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.18)
-  end
+  if ready ~= scanBtn:IsEnabled() then scanBtn:SetEnabled(ready) end
   local sn = ns.sniper
   Set(snipeBtn, sn.active and "Stop sniper" or "Sniper")
-  if sn.active then snipeBtn.bg:SetColorTexture(0.9, 0.35, 0.3, 0.35)
-  else snipeBtn.bg:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.18) end
-  if ns.ahOpen then snipeBtn:Enable() else snipeBtn:Disable() end
+  snipeBtn:SetKind(sn.active and "danger" or nil)
+  if (ns.ahOpen or false) ~= snipeBtn:IsEnabled() then snipeBtn:SetEnabled(ns.ahOpen or false) end
   Set(frame.snipeInfo, sn.active and (DIM .. (sn.status or ("searching: " .. (sn.current or "..."))) .. "|r") or "")
 end
 ns.OnScanState = UpdateBar
@@ -127,16 +116,8 @@ local function PaintRows(now)
   local stats = ns.GetStats()
   ns.waitingItems = false
   for i = 1, ROWS do ns.FillRow(rows[i], list[offset + i], now, stats, active) end
-  if maxOff > 0 then
-    local track = ROWS * ROW_H
-    local th = max(24, track * ROWS / #list)
-    scrollThumb:SetHeight(th)
-    scrollThumb:ClearAllPoints()
-    scrollThumb:SetPoint("TOP", scrollThumb:GetParent(), "TOP", 0, -((track - th) * offset / maxOff))
-    scrollThumb:Show()
-  else
-    scrollThumb:Hide()
-  end
+  view.total, view.offset = #list, offset
+  scrollBar:Update()
 end
 
 -- items, total value (My Bags only), still being worked out
@@ -178,8 +159,7 @@ function ns.Refresh()
   if busy then lines[#lines + 1] = DIM .. "updating prices...|r" end
   notesText:SetText(table.concat(lines, "\n"))
 
-  for k, t in pairs(tabs) do t:SetActive(k == active) end
-  tabs.flip:SetShown(ns.Setting("advanced") and true or false)
+  tabs:Update(active, not ns.Setting("advanced") and { flip = true } or nil)
 
   local help = active == "help"
   if help then statusText:SetText(HelpBody(sum, ctx)) end
@@ -224,28 +204,6 @@ function ns.OnChanged(...)
   end
 end
 
-local function MakeTab(parent, key, label, x)
-  local b = CreateFrame("Button", nil, parent)
-  b:SetSize(108, 28)
-  b:SetPoint("TOPLEFT", x, -44)
-  b.text = Font(b, 13)
-  b.text:SetPoint("CENTER")
-  b.text:SetJustifyH("CENTER")
-  b.text:SetText(label)
-  b.line = Tex(b, "ARTWORK", ACCENT[1], ACCENT[2], ACCENT[3], 1)
-  b.line:SetHeight(2)
-  b.line:SetPoint("BOTTOMLEFT", 8, 0)
-  b.line:SetPoint("BOTTOMRIGHT", -8, 0)
-  b.hl = Tex(b, "HIGHLIGHT", 1, 1, 1, 0.05)
-  b.hl:SetAllPoints()
-  function b:SetActive(on)
-    self.line:SetShown(on)
-    if on then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(0.6, 0.64, 0.7) end
-  end
-  b:SetScript("OnClick", function() active = key offset = 0 ns.Refresh() end)
-  tabs[key] = b
-end
-
 local function Build()
   frame = CreateFrame("Frame", "ForeverHoursFrame", UIParent)
   frame:SetSize(W, H)
@@ -257,54 +215,44 @@ local function Build()
   frame:SetScript("OnDragStart", frame.StartMoving)
   tinsert(UISpecialFrames, "ForeverHoursFrame")   -- Escape closes it
 
-  local border = Tex(frame, "BACKGROUND", 0.24, 0.27, 0.32, 1) border:SetAllPoints()
-  local bg = Tex(frame, "BACKGROUND", 0.055, 0.063, 0.08, 0.97)
-  bg:SetPoint("TOPLEFT", 1, -1) bg:SetPoint("BOTTOMRIGHT", -1, 1)
-  local head = Tex(frame, "BORDER", 0.085, 0.1, 0.13, 1)
-  head:SetPoint("TOPLEFT", 1, -1) head:SetPoint("TOPRIGHT", -1, -1) head:SetHeight(72)
-  local accent = Tex(frame, "ARTWORK", ACCENT[1], ACCENT[2], ACCENT[3], 1)
-  accent:SetPoint("TOPLEFT", 1, -1) accent:SetPoint("TOPRIGHT", -1, -1) accent:SetHeight(2)
+  frame.bg = K.Tex(frame, "BACKGROUND", "window")
+  frame.bg:SetAllPoints()
+  local head = K.Tex(frame, "BORDER", "panel")
+  head:SetPoint("TOPLEFT") head:SetPoint("TOPRIGHT") head:SetHeight(72)
+  K.Border(frame)
 
   local logo = frame:CreateTexture(nil, "ARTWORK")
   logo:SetSize(28, 28)
   logo:SetPoint("TOPLEFT", 12, -8)
   logo:SetTexture(ns.ICON)
-  local title = Font(frame, 17)
+  local title = K.Font(frame, "huge")
   title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
-  title:SetText("|cff4fc3f7Forever|rHours")
-  local by = Font(frame, 10)
+  title:SetText(T.NAME)
+  local by = K.Font(frame, "tiny", "muted")
   by:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
   by:SetText("Created by Baj")
-  by:SetTextColor(0.55, 0.58, 0.64)
-  headerSub = Font(frame, 11)
-  headerSub:SetPoint("TOPRIGHT", -40, -16)
-  headerSub:SetJustifyH("RIGHT")
-  headerSub:SetTextColor(0.6, 0.64, 0.7)
 
-  local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 2, 2)
+  local close = K.Button(frame, 22, "×", "bare")
+  close:SetHeight(22)
+  close.closes = true
+  close:SetPoint("TOPRIGHT", -8, -10)
+  close:SetScript("OnClick", function() frame:Hide() end)
+  headerSub = K.Font(frame, "small", "muted", "RIGHT")
+  headerSub:SetPoint("RIGHT", close, "LEFT", -8, 0)
 
-  local x = 12
-  local widths = { deals = 76, shop = 116, sell = 92, farm = 86, help = 66, flip = 60 }
-  for _, t in ipairs(TABS) do
-    MakeTab(frame, t.key, t.label, x)
-    tabs[t.key]:SetWidth(widths[t.key])
-    x = x + widths[t.key] + 4
-  end
+  tabs = K.Tabs(frame, TABS, function(key) active, offset = key, 0 ns.Refresh() end)
+  tabs:SetPoint("TOPLEFT", 8, -44)
 
-  frame.count = Font(frame, 11)
+  frame.count = K.Font(frame, "small", "muted", "RIGHT")
   frame.count:SetPoint("TOPRIGHT", -16, -52)
-  frame.count:SetJustifyH("RIGHT")
-  frame.count:SetTextColor(0.55, 0.58, 0.64)
 
-  notesText = Font(frame, 11)
+  notesText = K.Font(frame, "small", "muted")
   notesText:SetPoint("TOPLEFT", 16, -82)
   notesText:SetPoint("TOPRIGHT", -16, -82)
   notesText:SetSpacing(3)
   notesText:SetHeight(44)
-  if notesText.SetMaxLines then notesText:SetMaxLines(3) end
+  notesText:SetMaxLines(3)
   notesText:SetJustifyV("TOP")
-  notesText:SetTextColor(0.78, 0.81, 0.86)
 
   local body = CreateFrame("Frame", nil, frame)
   body:SetPoint("TOPLEFT", 8, -132)
@@ -317,50 +265,42 @@ local function Build()
   end)
   for i = 1, ROWS do rows[i] = ns.CreateRow(body, i) end
 
-  local track = Tex(frame, "ARTWORK", 1, 1, 1, 0.04)
-  track:SetPoint("TOPLEFT", body, "TOPRIGHT", 4, 0)
-  track:SetSize(4, ROWS * ROW_H)
-  local trackFrame = CreateFrame("Frame", nil, frame)
-  trackFrame:SetAllPoints(track)
-  scrollThumb = Tex(trackFrame, "OVERLAY", ACCENT[1], ACCENT[2], ACCENT[3], 0.6)
-  scrollThumb:SetWidth(4)
+  view = { total = 0, visible = ROWS, offset = 0 }
+  function view.ScrollTo(_, to) offset = to PaintRows(ns.Now()) end
+  scrollBar = K.Scrollbar(frame, view)
+  scrollBar:SetPoint("TOPLEFT", body, "TOPRIGHT", 3, 0)
+  scrollBar:SetHeight(ROWS * ROW_H)
 
   statusLogo = body:CreateTexture(nil, "ARTWORK")
   statusLogo:SetSize(128, 128)
   statusLogo:SetPoint("TOPRIGHT", -12, -4)
   statusLogo:SetTexture(ns.LOGO)
   statusLogo:Hide()
-  statusText = Font(body, 11)
+  statusText = K.Font(body, "small")
   statusText:SetPoint("TOPLEFT", 10, -4)
   statusText:SetPoint("TOPRIGHT", -150, -4)
   statusText:SetSpacing(3)
-  statusText:SetTextColor(0.9, 0.92, 0.95)
   statusText:Hide()
 
-  emptyText = Font(body, 13)
+  emptyText = K.Font(body, "title", "muted", "CENTER")
   emptyText:SetPoint("TOPLEFT", 40, -40)
   emptyText:SetPoint("TOPRIGHT", -40, -40)
   emptyText:SetSpacing(5)
-  emptyText:SetJustifyH("CENTER")
-  emptyText:SetTextColor(0.65, 0.68, 0.74)
 
-  local foot = Tex(frame, "BORDER", 0.085, 0.1, 0.13, 1)
-  foot:SetPoint("BOTTOMLEFT", 1, 1) foot:SetPoint("BOTTOMRIGHT", -1, 1) foot:SetHeight(40)
-  scanBtn = FlatButton(frame, 120, "Scan")
+  local foot = K.Tex(frame, "BORDER", "panel")
+  foot:SetPoint("BOTTOMLEFT") foot:SetPoint("BOTTOMRIGHT") foot:SetHeight(T.space.bar)
+  scanBtn = K.Button(frame, 120, "Scan", "main")
   scanBtn:SetPoint("BOTTOMLEFT", 12, 8)
   scanBtn:SetScript("OnClick", ns.StartScan)
-  snipeBtn = FlatButton(frame, 110, "Sniper")
+  snipeBtn = K.Button(frame, 110, "Sniper")
   snipeBtn:SetPoint("LEFT", scanBtn, "RIGHT", 8, 0)
   snipeBtn:SetScript("OnClick", ns.ToggleSniper)
-  frame.snipeInfo = Font(frame, 10)
+  frame.snipeInfo = K.Line(frame, "tiny", "muted")
   frame.snipeInfo:SetPoint("LEFT", snipeBtn, "RIGHT", 10, 0)
   frame.snipeInfo:SetWidth(170)
-  frame.snipeInfo:SetWordWrap(false)
-  local legend = Font(frame, 10)
+  local legend = K.Font(frame, "tiny", "muted", "RIGHT")
   legend:SetPoint("BOTTOMRIGHT", -14, 14)
-  legend:SetJustifyH("RIGHT")
-  legend:SetText("Bar = next 24 h:  |cff4f8fd0blue cheap|r  ·  |cffe08a3aorange pricey|r  ·  /fh help")
-  legend:SetTextColor(0.55, 0.58, 0.64)
+  legend:SetText("Bar = next 24 h:  " .. T.Color("cheap", "blue cheap") .. "  ·  " .. T.Color("dear", "orange pricey") .. "  ·  /fh help")
 
   frame:SetScript("OnDragStop", function(f)
     f:StopMovingOrSizing()

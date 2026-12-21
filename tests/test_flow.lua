@@ -173,7 +173,7 @@ return function(T)
       local buttons = {}
       local function walk(f)
         if not f.__children or not f.__shown then return end
-        if f.__type == "Button" and f.__scripts and f.__scripts.OnClick and f.__template ~= "UIPanelCloseButton"
+        if f.__type == "Button" and f.__scripts and f.__scripts.OnClick and not f.closes
           and f ~= W.G.AuctionHouseFrame.CommoditiesSellFrame.PostButton then buttons[#buttons + 1] = f end
         for _, c in ipairs(f.__children) do walk(c) end
       end

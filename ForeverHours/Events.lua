@@ -7,7 +7,7 @@ local On = {}
 function On.ADDON_LOADED(name)
   if name ~= ADDON then return end
   if ADDON ~= "ForeverHours" then
-    print("|cff4fc3f7ForeverHours|r: this addon is installed in a folder called \"" .. ADDON .. "\". "
+    print(ns.Theme.PREFIX .. "this addon is installed in a folder called \"" .. ADDON .. "\". "
       .. "Rename it to \"ForeverHours\" (directly inside Interface\\AddOns) so your saved settings and icons stay put.")
   end
   ForeverHoursDB = ns.OpenDB(ForeverHoursDB)
@@ -20,7 +20,8 @@ function On.PLAYER_LOGIN()
   ns.PruneAll()
   ns.FinishMoving()
   if sum.hours == 0 then
-    Print("type |cff4fc3f7/fh|r to open. Open the auction house and press Scan to start learning prices. |cff8a93a3(created by Baj)|r")
+    Print("type " .. ns.Theme.Color("accent", "/fh") .. " to open. Open the auction house and press Scan to start learning prices. "
+      .. ns.Theme.Color("muted", "(created by Baj)"))
   end
   if ns.OnLogin then ns.OnLogin() end
 end

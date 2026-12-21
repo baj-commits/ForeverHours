@@ -100,14 +100,14 @@ end
 
 -- Only thin data gets a label; good data needs no badge.
 function ns.ConfLabel(c)
-  if c and c < 0.4 then return "|cffff7a6bfew sightings - rough guess|r" end
+  if c and c < 0.4 then return ns.Theme.Color("bad", "few sightings - rough guess") end
   return ""
 end
 
 function ns.TrendText(s)
   if not s then return "" end
-  if s.trend == 1 then return "|cffffc857rising|r" end
-  if s.trend == -1 then return "|cff4f8fd0falling|r" end
+  if s.trend == 1 then return ns.Theme.Color("warn", "rising") end
+  if s.trend == -1 then return ns.Theme.Color("cheap", "falling") end
   return ""
 end
 
@@ -154,10 +154,10 @@ function ns.ExternalText(source, ageDays, short)
   if not source then return "" end
   ageDays = ageDays or 0
   if short then
-    return ("|cffffc857%s · %s|r"):format(source, ageDays < 1 and "today" or ("%dd ago"):format(ageDays))
+    return ns.Theme.Color("warn", ("%s · %s"):format(source, ageDays < 1 and "today" or ("%dd ago"):format(ageDays)))
   end
   local when = ageDays < 1 and "today" or ageDays < 2 and "yesterday" or ("%d days ago"):format(ageDays)
-  return ("|cffffc857price from %s, seen %s|r"):format(source, when)
+  return ns.Theme.Color("warn", ("price from %s, seen %s"):format(source, when))
 end
 
 local function Row(id, s)

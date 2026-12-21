@@ -209,7 +209,7 @@ local function Run(pause)
     if st == ns.Store() then ns.mine, ns.mineTs = mine, ts end
     local n, deals = SaveRows(units, skip, ts, st, ns.Context(), pause)
     Print(("scan saved: %d items at %s%s. Scan again in 15 min, and at other times of day, to learn more.")
-      :format(n, houseName, deals > 0 and (" - |cff5fd38d" .. deals .. " deals|r on the Deals tab") or ""))
+      :format(n, houseName, deals > 0 and (" - " .. ns.Theme.Color("good", deals .. " deals") .. " on the Deals tab") or ""))
     ns.Changed("scan", "deals", "prices", "mine")
   end
   SetState("idle")

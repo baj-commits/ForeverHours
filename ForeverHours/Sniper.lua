@@ -129,7 +129,7 @@ function ns.ToggleSniper()
   if sn.active then SniperStop() return end
   if not ns.ahOpen then Print("open the auction house first.") return end
   if ns.sniperBlocked then
-    Print("the game blocked automatic searches this session. Bind a key to |cff4fc3f7ForeverHours: next sniper search|r "
+    Print("the game blocked automatic searches this session. Bind a key to " .. ns.Theme.Color("accent", "ForeverHours: next sniper search") .. " "
       .. "(Esc > Options > Keybindings > AddOns) and press it to search one item at a time.")
     return
   end

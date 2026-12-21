@@ -9,17 +9,20 @@
 ## X-Category: Auction & Economy
 ## AddonCompartmentFunc: ForeverHours_OnCompartmentClick
 
+Theme.lua
 Jobs.lua
 Price.lua
 History.lua
 Advice.lua
+Lists.lua
+Checks.lua
 Core.lua
 Items.lua
 Market.lua
 Scan.lua
 Sniper.lua
 UI\Format.lua
-UI\Widgets.lua
+UI\Controls.lua
 UI\Rows.lua
 UI\Window.lua
 UI\Tooltip.lua

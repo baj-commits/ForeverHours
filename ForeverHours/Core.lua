@@ -2,8 +2,7 @@
 local _, ns = ...
 
 local floor, max = math.floor, math.max
-local PREFIX = "|cff4fc3f7ForeverHours|r: "
-function ns.Print(msg) print(PREFIX .. msg) end
+function ns.Print(msg) print(ns.Theme.PREFIX .. msg) end
 
 local function Now() return (GetServerTime and GetServerTime()) or time() end
 ns.Now = Now

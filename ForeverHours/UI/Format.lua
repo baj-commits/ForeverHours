@@ -8,8 +8,10 @@ ns.ICON = MEDIA .. "ForeverHours"
 ns.ICON_ROUND = MEDIA .. "ForeverHoursRound"
 ns.LOGO = MEDIA .. "ForeverHoursLogo"
 
-ns.ACCENT = { 0.31, 0.76, 0.97 }
-ns.GOOD, ns.BAD, ns.WARN, ns.DIM = "|cff5fd38d", "|cffff7a6b", "|cffffc857", "|cff8a93a3"
+local C = ns.Theme.colors
+-- the start of coloured text; end it with |r
+ns.GOOD, ns.BAD, ns.WARN, ns.DIM, ns.CYAN = "|cff" .. C.good, "|cff" .. C.bad, "|cff" .. C.warn, "|cff" .. C.muted, "|cff" .. C.accent
+local GOLD, SILVER, COPPER = "|cff" .. C.gold, "|cff" .. C.silver, "|cff" .. C.copper
 local GOOD, BAD, WARN, DIM = ns.GOOD, ns.BAD, ns.WARN, ns.DIM
 
 -- 12g 34s 5c, coloured, readable at small sizes. Drops copper above 10g and silver above 1000g.
@@ -19,10 +21,10 @@ function ns.Money(c)
   local parts = {}
   if g > 0 then
     local gs = tostring(g):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-    parts[#parts + 1] = "|cffffd24a" .. gs .. "g|r"
+    parts[#parts + 1] = GOLD .. gs .. "g|r"
   end
-  if s > 0 and g < 1000 then parts[#parts + 1] = "|cffd0d4dc" .. s .. "s|r" end
-  if (cp > 0 and g < 10) or #parts == 0 then parts[#parts + 1] = "|cffe0975a" .. cp .. "c|r" end
+  if s > 0 and g < 1000 then parts[#parts + 1] = SILVER .. s .. "s|r" end
+  if (cp > 0 and g < 10) or #parts == 0 then parts[#parts + 1] = COPPER .. cp .. "c|r" end
   return table.concat(parts, " ")
 end
 local Money = ns.Money

@@ -2,8 +2,9 @@
 local _, ns = ...
 
 local floor, format = math.floor, string.format
-local ACCENT, GOOD, BAD, WARN, DIM = ns.ACCENT, ns.GOOD, ns.BAD, ns.WARN, ns.DIM
-local Money, Tex, Font, HourText, Days = ns.Money, ns.Tex, ns.Font, ns.HourText, ns.Days
+local GOOD, BAD, WARN, DIM = ns.GOOD, ns.BAD, ns.WARN, ns.DIM
+local Money, HourText, Days = ns.Money, ns.HourText, ns.Days
+local K, T = ns.UI, ns.Theme
 local ROW_H = 50
 ns.ROW_H = ROW_H
 
@@ -13,7 +14,7 @@ local function RowTooltip(row)
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   if GameTooltip.SetItemByID then GameTooltip:SetItemByID(ns.ItemIDOf(r.id)) end
   ns.AddHourLines(GameTooltip, r.id, true)
-  GameTooltip:AddLine("|cff8a93a3Click: find it in the AH  ·  star: add to shopping list  ·  Shift-click: link|r")
+  K.TipLine(GameTooltip, DIM .. "Click: find it in the AH  ·  star: add to shopping list  ·  Shift-click: link|r")
   GameTooltip:Show()
 end
 
@@ -23,12 +24,12 @@ function ns.CreateRow(parent, i)
   row:SetHeight(ROW_H)
   row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
   row:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-  row.bg = Tex(row, "BACKGROUND", 1, 1, 1, i % 2 == 0 and 0.025 or 0)
+  row.bg = K.Tex(row, "BACKGROUND", i % 2 == 0 and "stripe" or "window")
   row.bg:SetAllPoints()
-  row.hl = Tex(row, "HIGHLIGHT", ACCENT[1], ACCENT[2], ACCENT[3], 0.08)
+  row.hl = K.Tex(row, "HIGHLIGHT", "accent", 0.08)
   row.hl:SetAllPoints()
 
-  row.iconBorder = Tex(row, "ARTWORK", 0.3, 0.3, 0.3, 1)
+  row.iconBorder = K.Tex(row, "ARTWORK", "border")
   row.iconBorder:SetSize(36, 36)
   row.iconBorder:SetPoint("LEFT", 10, 0)
   row.icon = row:CreateTexture(nil, "OVERLAY")
@@ -36,40 +37,28 @@ function ns.CreateRow(parent, i)
   row.icon:SetPoint("CENTER", row.iconBorder)
   row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
-  row.name = Font(row, 13)
+  row.name = K.Font(row, "title")
   row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 56, -4)
   row.name:SetWidth(330)
   row.name:SetWordWrap(false)
-  row.line2 = Font(row, 11)
+  row.line2 = K.Font(row, "small")
   row.line2:SetPoint("TOPLEFT", row, "TOPLEFT", 56, -21)
   row.line2:SetWidth(330)
   row.line2:SetWordWrap(false)
-  row.strip = ns.MakeHourStrip(row)
+  row.strip = K.HourBar(row)
   row.strip:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 56, 4)
-  row.stripNote = Font(row, 9)
+  row.stripNote = K.Font(row, "tiny", "muted")
   row.stripNote:SetPoint("LEFT", row.strip, "RIGHT", 6, 0)
-  row.stripNote:SetTextColor(0.55, 0.58, 0.64)
   row.stripNote:SetWidth(150)
   row.stripNote:SetWordWrap(false)
 
-  row.value = Font(row, 14)
-  row.value:SetJustifyH("RIGHT")
+  row.value = K.Font(row, "big", "text", "RIGHT")
   row.value:SetPoint("TOPRIGHT", -14, -8)
-  row.valueSub = Font(row, 10)
-  row.valueSub:SetJustifyH("RIGHT")
-  row.valueSub:SetPoint("TOPRIGHT", row.value, "BOTTOMRIGHT", 0, -4)
-  row.valueSub:SetTextColor(0.6, 0.63, 0.7)
+  row.valueSub = K.Font(row, "tiny", "muted", "RIGHT")
 
-  row.find = CreateFrame("Button", nil, row)
-  row.find:SetSize(44, 18)
+  row.find = K.Button(row, 46, "Find")
+  row.find:SetHeight(18)
   row.find:SetPoint("BOTTOMRIGHT", -14, 6)
-  row.find.bg = Tex(row.find, "BACKGROUND", ACCENT[1], ACCENT[2], ACCENT[3], 0.25)
-  row.find.bg:SetAllPoints()
-  row.find.hl = Tex(row.find, "HIGHLIGHT", 1, 1, 1, 0.12)
-  row.find.hl:SetAllPoints()
-  row.find.t = Font(row.find, 10)
-  row.find.t:SetPoint("CENTER")
-  row.find.t:SetText("Find")
   row.find:SetScript("OnClick", function() if row.data then ns.SearchAH(row.data.id) end end)
   row.valueSub:ClearAllPoints()
   row.valueSub:SetPoint("RIGHT", row.find, "LEFT", -8, 0)
@@ -81,7 +70,7 @@ function ns.CreateRow(parent, i)
   row.star = CreateFrame("Button", nil, row)
   row.star:SetSize(16, 16)
   row.star:SetPoint("TOPRIGHT", -14, -6)
-  row.star.t = Font(row.star, 14)
+  row.star.t = K.Font(row.star, "big")
   row.star.t:SetPoint("CENTER")
   row.star:SetScript("OnClick", function() if row.data then ns.ToggleWatch(row.data.id) end end)
   row.star:SetScript("OnEnter", function(b)
@@ -119,20 +108,20 @@ function ns.FillRow(row, r, now, stats, active)
   local name, icon, col = ns.ItemData(r.id)
   row.icon:SetTexture(icon)
   row.name:SetText(name)
-  row.star.t:SetText(ForeverHoursDB.watch[r.id] and "|cffffc857*|r" or "|cff4a505c*|r")
+  row.star.t:SetText(ForeverHoursDB.watch[r.id] and T.Color("warn", "*") or T.Color("faint", "*"))
   if col then
     row.name:SetTextColor(col.r, col.g, col.b)
     row.iconBorder:SetColorTexture(col.r * 0.8, col.g * 0.8, col.b * 0.8, 1)
   else
-    row.name:SetTextColor(1, 1, 1)
-    row.iconBorder:SetColorTexture(0.3, 0.3, 0.3, 1)
+    K.TextColor(row.name, "text")
+    K.Paint(row.iconBorder, "border")
   end
   row.line2:SetText(r.unknown and (DIM .. "no prices seen yet|r") or ns.PatternText(r, now))
   local s = stats[r.id]
-  if s and r.lowH then ns.PaintStrip(row.strip, s, now) row.strip:Show() else row.strip:Hide() end
+  if s and r.lowH then row.strip:Paint(s, now) row.strip:Show() else row.strip:Hide() end
   local extra = s and ((ns.TrendText(s) ~= "" and ns.TrendText(s) .. "  " or "") .. ns.ConfLabel(s.conf)) or ""
   row.stripNote:SetText(extra)
-  if ns.ahOpen then row.find:Enable() row.find.t:SetTextColor(1, 1, 1) else row.find:Disable() row.find.t:SetTextColor(0.45, 0.47, 0.5) end
+  if ns.ahOpen then row.find:Enable() else row.find:Disable() end
 
   if active == "deals" then
     row.value:SetText(GOOD .. "+|r" .. Money(r.profit) .. DIM .. " profit|r")

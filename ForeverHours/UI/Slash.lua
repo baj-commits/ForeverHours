@@ -19,7 +19,7 @@ local function ParseMoney(str)
 end
 
 local HELP = {
-  "|cff8a93a3ForeverHours, created by Baj|r",
+  ns.Theme.Color("muted", "ForeverHours, created by Baj"),
   "/fh - open or close the window      /fh scan - scan the AH (once per 15 min)",
   "/fh snipe - sniper on or off         /fh advanced - show the Flip tab and settings",
   "/fh reset - forget the prices for this auction house      /fh help all - every command",
@@ -100,7 +100,7 @@ SlashCmdList.FOREVERHOURS = function(msg)
       ns.ResetStore()
       ns.Print("price history for " .. ns.HouseName() .. " deleted.")
     else
-      ns.Print("this deletes all price history for " .. ns.HouseName() .. ". Type |cffffc857/fh reset yes|r to confirm.")
+      ns.Print("this deletes all price history for " .. ns.HouseName() .. ". Type " .. ns.Theme.Color("warn", "/fh reset yes") .. " to confirm.")
     end
   elseif cmd == "help" and arg == "all" then
     for _, line in ipairs(HELP) do ns.Print(line) end
