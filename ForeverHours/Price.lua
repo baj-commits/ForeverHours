@@ -26,16 +26,17 @@ function ns.Undercut(price, ctx)
   return max(step, math.min(floor(target / step) * step, (ceil(price / step) - 1) * step))
 end
 
--- The undercut in words: "1c under".
-function ns.UndercutText(ctx)
+-- The undercut in words: "1c under". price = what is being undercut (at the lowest possible price nothing
+-- can go under it).
+function ns.UndercutText(ctx, price)
   local step = ctx and ctx.step or 1
   local rule = ctx and ctx.undercut
   local mode, value = rule and rule.mode or "step", rule and rule.value or 0
-  if mode == "match" then return "matching" end
+  if mode == "match" or price and ns.Undercut(price, ctx) >= price then return "matching" end
   if mode == "percent" and value > 0 then return value .. "% under" end
   local by = mode == "fixed" and max(step, value) or step
-  if by >= 10000 and by % 10000 == 0 then return by / 10000 .. "g under" end
-  if by >= 100 and by % 100 == 0 then return by / 100 .. "s under" end
+  if by >= 10000 and by % 10000 == 0 then return floor(by / 10000) .. "g under" end
+  if by >= 100 and by % 100 == 0 then return floor(by / 100) .. "s under" end
   return by .. "c under"
 end
 

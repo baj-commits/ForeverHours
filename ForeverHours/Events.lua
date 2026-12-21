@@ -18,6 +18,7 @@ function On.PLAYER_LOGIN()
   ns.Detect()
   local sum = ns.Store():Summary(Now())
   ns.PruneAll()
+  ns.FinishMoving()
   if sum.hours == 0 then
     Print("type |cff4fc3f7/fh|r to open. Open the auction house and press Scan to start learning prices. |cff8a93a3(created by Baj)|r")
   end
@@ -79,6 +80,8 @@ end
 function On.REPLICATE_ITEM_LIST_UPDATE() ns.OnReplicateList() end
 function On.COMMODITY_SEARCH_RESULTS_UPDATED(itemID) ns.OnCommodityResults(itemID) end
 function On.ITEM_SEARCH_RESULTS_UPDATED(itemKey) ns.OnItemResults(itemKey) end
+function On.COMMODITY_SEARCH_RESULTS_ADDED(itemID) ns.OnCommodityResults(itemID) end   -- more rows of the same
+function On.ITEM_SEARCH_RESULTS_ADDED(itemKey) ns.OnItemResults(itemKey) end
 function On.AUCTION_HOUSE_BROWSE_RESULTS_UPDATED() ns.OnBrowseResults() end
 function On.AUCTION_HOUSE_BROWSE_RESULTS_ADDED(added) ns.OnBrowseResults(added) end
 function On.OWNED_AUCTIONS_UPDATED() ns.OnOwnedAuctions() end

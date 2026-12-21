@@ -276,7 +276,7 @@ end)
 -------------------------------------------------------------------- the whole addon, in a mock client
 local here = arg[0]:match("^(.*[/\\])") or ""
 local T = { test = test, eq = eq, dir = dir, here = here }
-for _, f in ipairs({ "test_game.lua", "test_flow.lua" }) do
+for _, f in ipairs({ "test_game.lua", "test_review.lua", "test_flow.lua" }) do
   dofile(here .. f)(T)
 end
 

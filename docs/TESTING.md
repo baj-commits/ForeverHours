@@ -26,6 +26,7 @@ Take each screenshot with nothing hovering the button, then zoom in on it.
 - [ ] Look at gear with a suffix ("of the Eagle"). After you have browsed gear once, two suffixes of the same item show different prices in tooltips.
 - [ ] Put a stack in the sell window. The deposit Blizzard shows is close to what the helper took off. Press **Use**: the price fills in, and **Post** works with no "action blocked" message.
 - [ ] Does Forever take copper in prices? If the price box has no copper field, the suggested price should end in whole silver.
+- [ ] With the sell window open, change the duration: "you keep" goes down for a longer one.
 - [ ] Put something in your reagent bag. It shows in **My Bags**.
 - [ ] An auction from another of your characters isn't treated as competition.
 - [ ] At a Blackwater auctioneer (Booty Bay, Gadgetzan, Everlook) the chat line says Blackwater.

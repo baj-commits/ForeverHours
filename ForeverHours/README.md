@@ -49,6 +49,31 @@ The bar under an item shows the next 24 hours: **blue = cheap, orange = pricey**
 - If Auctionator is installed, its latest prices fill in for items ForeverHours hasn't seen enough yet (seen in the last 3 days, not at Blackwater). Those rows say "Auctionator"; deals based on them need a bigger margin and buy one at most. `/fh auctionator` turns this off.
 
 ## Changelog
+**1.3.0**
+Better numbers, no more stutter, and a centred minimap icon. Your prices, stars and settings carry over.
+- Gear with a random suffix ("of the Eagle") is now really priced per suffix. On Forever, full scans were putting every suffix of an item into one price. Old mixed prices are kept in your saved data but no longer used, so this gear starts learning again from your next scan.
+- The profit shown and the price suggested now use the same undercut: one copper under the cheapest. Before, profit assumed 1% under.
+- Where the auction house takes whole silver only, suggested prices are whole silver.
+- Deposits for items in your bags are the game's own figure for the duration you chose, and the sell helper updates when you change it. Estimates for other gear learn from real deposits.
+- My Bags no longer values a huge pile as if all of it would sell. What the market won't take in about five days counts at vendor price, and it says how many to post.
+- Deals: when a lower resale price means buying fewer, the cheap listings you leave behind now count as competition.
+- Auctions of your other characters aren't treated as competition.
+- When an item has sold out, or somebody else buys a deal, its old price and the deal disappear. A newer price you've just browsed beats an older scan.
+- Stars on gear that comes with suffixes move to the suffixes themselves, so the Shopping list keeps working for them.
+- Best hours stay right after a daylight-saving change.
+- A second scan in the same hour no longer replaces the first one's price for that hour.
+- Scanning, saving and working out prices are spread over many frames. In our test setup, with 60,000 listings and 12,000 items, the longest pause went from 1.6 seconds to under a hundredth of a second.
+- Lists are only rebuilt when something they show has changed.
+- Farming and Flip are worked out in the background.
+- The minimap icon sits in the middle of its ring, and follows square minimaps.
+- Items in your reagent bag are included.
+- The Blackwater auction house is recognised in every language even when the auctioneer can't be read.
+- Closing the auction house before scan data arrives ends the scan at once. A scan that's being saved finishes even if you close the window, change auction house or log out.
+- An unrelated blocked action no longer switches the sniper off, and the sniper key waits for the server. Items you star while it's getting ready are included.
+- Your own auctions further down a long list are no longer forgotten.
+- The scan timer can't get stuck if your computer's clock changes.
+- The Deals list shows the best 300.
+
 **1.2.3**
 - Uses Auctionator's prices (if installed) for items without enough history: Deals, My Bags and the sell-window helper. Only prices seen in the last 3 days, plain items only, not at Blackwater. Rows say "Auctionator"; deals based on them need 15 points more profit and buy one at most. `/fh auctionator` turns it off.
 - Your auctions of stackable items that aren't commodities are priced per unit, the same as search results, so undercut alerts and My Bags compare like with like.

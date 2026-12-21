@@ -88,6 +88,7 @@ end
 
 -- Move everything recorded under "itemID:b<bonus>" keys to their real keys, in the background.
 local function RekeyAll(pause)
+  while ns.scan.state == "saving" do ns.JobWait(0.5) end   -- it adds to the same records
   local function MoveKeys(t)
     local moved = {}
     for k in pairs(t) do if ns.Canon(k) ~= k then moved[#moved + 1] = k end end
@@ -97,7 +98,6 @@ local function RekeyAll(pause)
     end
     return #moved
   end
-  local current = ns.Store()
   if MoveKeys(ForeverHoursDB.watch) > 0 then ns.Changed("watch") end
   MoveKeys(ns.live) MoveKeys(ns.ladder) MoveKeys(ns.ladderAt)
   for _, a in ipairs(ns.mine) do a.key = ns.Canon(a.key) end
@@ -105,14 +105,20 @@ local function RekeyAll(pause)
   local houses, moved = {}, 0
   for _, house in pairs(ForeverHoursDB.houses) do houses[#houses + 1] = house end
   for _, house in ipairs(houses) do
-    local st = house == current.house and current or ns.OpenStore(house)
-    for _, key in ipairs(st:Keys()) do
+    local function St() local now = ns.Store() return now.house == house and now or ns.OpenStore(house) end
+    for _, key in ipairs(St():Keys()) do
       pause()
       local canon = ns.Canon(key)
-      if canon ~= key then st:Rekey(key, canon) moved = moved + 1 end
+      if canon ~= key then St():Rekey(key, canon) moved = moved + 1 end
     end
   end
+  ForeverHoursDB.moving = nil
   if moved > 0 then ns.Changed("prices", "deals") end
+end
+
+-- Called at login: carry on if you logged out before everything had been moved.
+function ns.FinishMoving()
+  if ForeverHoursDB.moving then ns.Job("suffixes", RekeyAll) end
 end
 
 -- An item link and the auction house's key for the same item: learn which bonus is which suffix.
@@ -128,6 +134,7 @@ function ns.LearnSuffix(link, itemKey, sure)
   if suffix ~= 0 then ForeverHoursDB.suffixes[bonus] = suffix
   elseif sure then ForeverHoursDB.suffixes[bonus] = false
   else return end
+  ForeverHoursDB.moving = true
   ns.Job("suffixes", RekeyAll)
 end
 
@@ -156,6 +163,27 @@ end
 -------------------------------------------------------------------- bags
 local bagSlot = {}   -- key -> where one of them is
 
+-- The key of an item in your bags. Your bags are the surest place to learn a suffix we don't know yet.
+function ns.KeyFromLocation(loc, link)
+  link = link or C_Item and ns.Ask(C_Item.GetItemLink, loc)
+  local key = ns.KeyFromLink(link)
+  if type(key) == "string" then
+    if key:find(":b", 1, true) and C_AuctionHouse then
+      ns.LearnSuffix(link, ns.Ask(C_AuctionHouse.GetItemKeyFromItem, loc), true)
+      key = ns.Canon(key)
+    end
+    ns.LearnName(key, link)
+  end
+  return key
+end
+
+-- Remember where an item is, so its exact deposit can be asked.
+function ns.RememberSlot(key, loc, count)
+  if not (key and loc and loc.GetBagAndSlot) then return end
+  local bag, slot = loc:GetBagAndSlot()
+  if bag and slot then bagSlot[key] = { bag = bag, slot = slot, count = bagSlot[key] and bagSlot[key].count or count or 1 } end
+end
+
 -- What you could sell: { {id = key, count, vendor, bag, slot}, ... }. Includes the reagent bag.
 function ns.BagItems()
   local out, byId = {}, {}
@@ -166,14 +194,8 @@ function ns.BagItems()
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.itemID and not info.isBound then
         local key = ns.KeyFromLink(info.hyperlink) or info.itemID
-        if type(key) == "string" then
-          -- gear with a bonus we don't know: your bags are the surest place to learn it
-          if key:find(":b", 1, true) and ItemLocation and C_AuctionHouse then
-            local ik = ns.Ask(C_AuctionHouse.GetItemKeyFromItem, ItemLocation:CreateFromBagAndSlot(bag, slot))
-            ns.LearnSuffix(info.hyperlink, ik, true)
-            key = ns.Canon(key)
-          end
-          ns.LearnName(key, info.hyperlink)
+        if type(key) == "string" and ItemLocation then
+          key = ns.KeyFromLocation(ItemLocation:CreateFromBagAndSlot(bag, slot), info.hyperlink)
         end
         local e = byId[key]
         if not e then

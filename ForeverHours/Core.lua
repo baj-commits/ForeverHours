@@ -139,6 +139,7 @@ local store, storeKey
 local function ForgetSession()
   ns.live, ns.ladder, ns.ladderAt, ns.deals, ns.mine = {}, {}, {}, {}, {}
   ns.farmList, ns.flipList = nil, nil
+  ns.ForgetTrimmed()
 end
 
 function ns.Store()
@@ -257,11 +258,24 @@ ns.ladderAt = {} -- key -> when that ladder was read
 ns.mine = {}     -- your own active auctions: { {key=, unit=, qty=}, ... }
 ns.deals = {}    -- key -> deal from scans/browsing
 
--- Other players' listings of an item, from a full scan or an item search, if under an hour old.
+-- Other players' listings of an item, from a full scan or an item search, if under an hour old. Browsing
+-- since then may have shown a higher lowest price: the listings under it are gone, so leave them out.
+-- (ns.ladder itself stays as it was: the next scan compares against it.)
+local trimmed = {}
 function ns.LadderFor(key)
   local at = ns.ladderAt[key]
-  if at and Now() - at <= 3600 then return ns.ladder[key] end
+  if not at or Now() - at > 3600 then return nil end
+  local list, live = ns.ladder[key], ns.live[key]
+  if not (live and live.ts > at and list[1] and list[1][1] < live.price) then return list end
+  local t = trimmed[key]
+  if not (t and t.from == list and t.price == live.price) then
+    t = { from = list, price = live.price, list = {} }
+    for _, u in ipairs(list) do if u[1] >= live.price then t.list[#t.list + 1] = u end end
+    trimmed[key] = t
+  end
+  return t.list
 end
+function ns.ForgetTrimmed() trimmed = {} end
 local ladderProxy = setmetatable({}, { __index = function(_, k) return ns.LadderFor(k) end })
 
 -- Drop listing data that's too old to use, except the last full scan's: the next scan compares against it.
@@ -271,6 +285,7 @@ function ns.CleanLadders()
   for k, at in pairs(ns.ladderAt) do
     if now - at > 3600 and (at ~= lastScan or now - at > ns.MAX_GAP) then ns.ladder[k], ns.ladderAt[k] = nil, nil end
   end
+  ns.ForgetTrimmed()
   for k, l in pairs(ns.live) do if now - l.ts > 3600 then ns.live[k] = nil end end
 end
 
@@ -312,18 +327,21 @@ function ns.PriceStep()
 end
 
 function ns.Context(sum)
-  sum = sum or ns.Store():Summary(Now())
+  local st = ns.Store()
+  sum = sum or st:Summary(Now())
+  local scans = st.house.fullScans
   return {
     now = Now(), lookahead = ns.Setting("lookahead"), buyPct = ns.Setting("buyPct"),
     dealPct = ns.Setting("dealPct"), flipPct = ns.Setting("flipPct"), cutPct = ns.CutPct(),
     minPrice = ns.Setting("minPrice"), minTurn = ns.Setting("minTurn"), live = ns.live,
     hasTurnover = sum.turnReady, deposit = ns.Deposit, ladder = ladderProxy, isGatherable = ns.IsGatherable,
-    external = ns.ExternalPrice, step = ns.PriceStep(),
+    external = ns.ExternalPrice, step = ns.PriceStep(), ladderAt = ns.ladderAt, scannedAt = scans[#scans],
   }
 end
 
 function ns.ToggleWatch(id)
   ForeverHoursDB.watch[id] = not ForeverHoursDB.watch[id] or nil
+  ns.CancelJob("sniper")   -- a list being worked out right now would miss it
   ns.sniper.queue, ns.sniper.ready = {}, false
   ns.Changed("watch")
   return ForeverHoursDB.watch[id]
@@ -349,6 +367,15 @@ function ns.OpenDB(db)
         if id and house.items[id] then mixed = mixed or {} mixed[id] = true end
       end
       house.mixed = mixed
+      -- a star on such an item becomes a star on each of its known suffixes
+      for id in pairs(mixed or {}) do
+        if db.watch[id] then
+          db.watch[id] = nil
+          for key in pairs(house.items) do
+            if type(key) == "string" and tonumber(key:match("^(%d+):")) == id then db.watch[key] = true end
+          end
+        end
+      end
     end
     v = 4
   end

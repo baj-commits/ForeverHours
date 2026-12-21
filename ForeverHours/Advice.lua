@@ -45,6 +45,9 @@ end
 local function NowPrice(id, s, ctx)
   local live = ctx.live and ctx.live[id]
   if live and ctx.now - live.ts <= ns.NOW_MAX_AGE then return live.price, live.ts end
+  -- a search or full scan since then didn't find it any more
+  local searched = ctx.ladderAt and ctx.ladderAt[id]
+  if s.lastTs and max(searched or 0, ctx.scannedAt or 0) > s.lastTs then return nil end
   if s.lastTs and ctx.now - s.lastTs <= ns.NOW_MAX_AGE then return s.min, s.lastTs end
 end
 ns.NowPrice = NowPrice
@@ -272,7 +275,7 @@ function ns.PostPrice(s, ladder, liveMin, ctx)
   local ref = ns.RefPrice(s)
   local lowest = prices[1]
   if not lowest then return ns.Undercut(ref, ctx), "no recent prices - scan first", false, true end
-  if lowest >= ref * 0.85 then return capped(ns.Undercut(lowest, ctx), ns.UndercutText(ctx) .. " the cheapest") end
+  if lowest >= ref * 0.85 then return capped(ns.Undercut(lowest, ctx), ns.UndercutText(ctx, lowest) .. " the cheapest") end
   for i = 2, #prices do
     if prices[i] >= ref * 0.85 then return capped(ns.Undercut(prices[i], ctx), "ignoring very cheap listing(s)") end
   end

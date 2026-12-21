@@ -64,8 +64,7 @@ local function SellHelper(sellFrame)
   local function Update(self, itemLocation)
     local loc = itemLocation or (self.GetItem and self:GetItem())
     p.frame, p.loc = self, loc
-    local link = loc and C_Item and C_Item.GetItemLink and select(2, pcall(C_Item.GetItemLink, loc))
-    local key = type(link) == "string" and ns.KeyFromLink(link)
+    local key = loc and ns.KeyFromLocation(loc)
     local ctx = ns.Context()
     local s = key and ns.StatsOr(ns.Store():Stats(key, ns.Now()), ctx, key)
     if not s then
@@ -78,12 +77,9 @@ local function SellHelper(sellFrame)
     local price, why, _, stale = ns.PostPrice(s, ctx.ladder and ctx.ladder[key], live and ctx.now - live.ts <= 3600 and live.price or nil, ctx)
     p.price, p.key = price, key
     local vend = ns.VendorPrice(key) or 0
+    local stack = math.max(1, C_Item and ns.Ask(C_Item.GetStackCount, loc) or 1)
+    ns.RememberSlot(key, loc, stack)
     local keep = ns.NetSale(key, s, ctx, price)
-    local stack = 1
-    if loc and C_Item and C_Item.GetStackCount then
-      local ok, n = pcall(C_Item.GetStackCount, loc)
-      if ok and type(n) == "number" and n > 0 then stack = n end
-    end
     local days = ns.DaysToSell(s, ns.UnitsAhead(ctx.ladder[key], price), stack)
     p.t1:SetText("Post at " .. Money(price) .. DIM .. "  (" .. why .. ")|r")
     local bits = { "you keep ~" .. Money(keep) }
@@ -101,13 +97,19 @@ local function SellHelper(sellFrame)
   end
   p.Update = Update
   if hooksecurefunc and sellFrame.SetItem then hooksecurefunc(sellFrame, "SetItem", Update) end
+  if hooksecurefunc and sellFrame.OnDurationUpdated then
+    hooksecurefunc(sellFrame, "OnDurationUpdated", function(self)
+      if p:IsShown() then Update(self, p.loc) end
+      ns.Changed("bags")   -- My Bags shows what you keep after the deposit too
+    end)
+  end
   sellFrame:HookScript("OnHide", function() p:Hide() end)
 end
 
 -- Fresh listings for an item arrived (you clicked into it, or the sell window loaded them): update.
 function ns.OnListingsUpdated(key)
   for _, p in pairs(helpers) do
-    if p:IsShown() and p.key == key and p.Update then pcall(p.Update, p.frame, p.loc) end
+    if p:IsShown() and ns.Canon(p.key) == key and p.Update then pcall(p.Update, p.frame, p.loc) end
   end
 end
 

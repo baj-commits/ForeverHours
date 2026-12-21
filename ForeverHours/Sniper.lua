@@ -14,9 +14,14 @@ local function FindTargets()
   if ns.JobRunning("sniper") then return end
   local st, ctx = ns.Store(), ns.Context()
   ns.Job("sniper", function(pause)
-    local list, seen, ranked = {}, {}, {}
-    for id in pairs(ForeverHoursDB.watch) do list[#list + 1] = id seen[id] = true end
-    table.sort(list, function(a, b) return tostring(a) < tostring(b) end)
+    local list, seen, ranked, stars, named = {}, {}, {}, {}, {}
+    for id in pairs(ForeverHoursDB.watch) do stars[#stars + 1] = id seen[id] = true end
+    table.sort(stars, function(a, b) return tostring(a) < tostring(b) end)
+    -- searches go by name, so one search covers every suffix of an item
+    for _, id in ipairs(stars) do
+      local base = ns.ItemIDOf(id)
+      if not named[base] then named[base] = true list[#list + 1] = id end
+    end
     for _, id in ipairs(st:Keys()) do
       pause()
       local h = not seen[id] and st:Head(id)
@@ -29,9 +34,10 @@ local function FindTargets()
     local added = 0
     for _, r in ipairs(ranked) do
       if added >= 40 then break end
-      local s = st:Stats(r.id, Now())
+      local s = not named[ns.ItemIDOf(r.id)] and st:Stats(r.id, Now())
       if s and s.usual >= ctx.minPrice and s.nobs >= ns.MIN_OBS_FOR_USUAL and not ns.DoesNotSell(s) then
         list[#list + 1], added = r.id, added + 1
+        named[ns.ItemIDOf(r.id)] = true
       end
       pause()
     end
@@ -85,7 +91,6 @@ end
 -- Search the next item in the sniper's list once. Returns false if the client refused.
 function ns.SniperSendNext()
   local sn = ns.sniper
-  if #sn.queue == 0 then FindTargets() return true end
   sn.pos = sn.pos % #sn.queue + 1
   local key = sn.queue[sn.pos]
   local id = ns.ItemIDOf(key)
@@ -110,6 +115,12 @@ end
 function ForeverHours_SniperStepKey()
   if not ns.ahOpen then Print("open the auction house first.") return end
   if ns.scan.state ~= "idle" or not ns.ServerReady() then return end   -- too soon: press again in a moment
+  if #ns.sniper.queue == 0 then
+    if ns.sniper.ready then Print("no items to search yet. Scan first, or watch items with the star.")
+    else Print("working out what to search. Press again in a second.") end
+    FindTargets()
+    return
+  end
   if not ns.SniperSendNext() then Print("the game refused the search.") end
 end
 

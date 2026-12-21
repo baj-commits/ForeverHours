@@ -20,4 +20,4 @@ files["ForeverHours"] = {
   },
 }
 files["tests"] = { globals = { "HIRES_CLOCK" }, std = "max", max_line_length = 200, ignore = { "211/.*2", "212" } }
-files["tests/mock.lua"] = { max_line_length = false, ignore = { "212", "213", "432" } }   -- game callbacks keep their full argument lists
+files["tests/mock.lua"] = { read_globals = { "TEXT_WIDTH" }, max_line_length = false, ignore = { "212", "213", "432" } }   -- game callbacks keep their full argument lists

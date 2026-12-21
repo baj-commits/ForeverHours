@@ -56,7 +56,8 @@ local function ReadRows(st, pause)
       if mayVary[itemID] == nil then mayVary[itemID] = ns.MayVary(itemID) end
       if mayVary[itemID] and GetLink then
         local link = GetLink(i)
-        key = ns.KeyFromLink(link) or itemID
+        key = ns.KeyFromLink(link)
+        if not key then return false, itemID end   -- without its link we can't tell which suffix it is
         if type(key) == "string" and not st.house.names[key] then st.house.names[key] = link:match("%[(.-)%]") end
       end
       if ns.IsMyName(owner) then
@@ -95,20 +96,54 @@ local function ReadRows(st, pause)
 end
 
 -------------------------------------------------------------------- saving
+-- A suffix may have been learned while the rows were being read: put rows filed under both names together.
+local function Merge(units, mine, names)
+  local out = {}
+  for key, list in pairs(units) do
+    local canon = ns.Canon(key)
+    local have = out[canon]
+    if have then for i = 1, #list do have[#have + 1] = list[i] end
+    else out[canon] = list end
+    if canon ~= key then names[canon] = names[canon] or names[key] end
+  end
+  for _, a in ipairs(mine) do a.key = ns.Canon(a.key) end
+  return out
+end
+
+-- Until 1.3.0 a full scan filed every suffix of an item under the plain item. Now that this scan has seen
+-- it with suffixes only, that old record is known to be a mix: stop using it, and move your star.
+local function RetireMixes(units, house)
+  local watch, starred, found = ForeverHoursDB.watch, {}, false
+  for key in pairs(units) do
+    local id = type(key) == "string" and ns.ItemIDOf(key)
+    if id and not units[id] then
+      if house.items[id] then
+        house.mixed = house.mixed or {}
+        house.mixed[id] = true
+      end
+      if watch[id] then starred[#starred + 1] = key end
+    end
+  end
+  for _, key in ipairs(starred) do watch[key], found = true, true end
+  for _, key in ipairs(starred) do watch[ns.ItemIDOf(key)] = nil end
+  if found then ns.Changed("watch") end
+end
+
 -- Everything has been read by now, so this carries on even if you close the auction house or walk to
 -- another one: st is the store of the house that was scanned.
 local function SaveRows(units, skip, ts, st, ctx, pause)
   local ids = {}
   for key in pairs(units) do ids[#ids + 1] = key end
   SetState("saving", "Saving", #ids)
+  RetireMixes(units, st.house)
   local floorP = ns.Setting("recordFloor")
   local pass = st:ScanBegin(ts)
   local here = st == ns.Store()   -- still at this auction house?
   local oldLadder, oldAt = ns.ladder, ns.ladderAt
   local ladders, at, deals, n = {}, {}, 0, 0
   for i = 1, #ids do
-    local key = ns.Canon(ids[i])
-    local list = Ladder(units[ids[i]])
+    local key = ids[i]
+    local list = Ladder(units[key])
     local lowest, market, qty = ns.Market(list)
     local skipped = skip[ns.ItemIDOf(key)]
     ladders[key], at[key] = list, ts
@@ -149,6 +184,12 @@ local function SaveRows(units, skip, ts, st, ctx, pause)
       if seen > ts then ladders[key], at[key] = ns.ladder[key], seen end
     end
     ns.ladder, ns.ladderAt = ladders, at
+    -- anything else seen before the scan is gone (unless the scan couldn't read it)
+    for _, t in ipairs({ ns.live, ns.deals }) do
+      for key, v in pairs(t) do
+        if v.ts <= ts and not ladders[key] and not skip[ns.ItemIDOf(key)] then t[key] = nil end
+      end
+    end
   end
   return n, deals
 end
@@ -163,6 +204,8 @@ local function Run(pause)
   elseif not next(units) then
     Print("the scan returned no auctions - nothing saved. Try again in 15 minutes.")
   else
+    while ns.JobRunning("suffixes") do ns.JobWait(0.1) end   -- it is moving records this will add to
+    units = Merge(units, mine, st.house.names)
     if st == ns.Store() then ns.mine, ns.mineTs = mine, ts end
     local n, deals = SaveRows(units, skip, ts, st, ns.Context(), pause)
     Print(("scan saved: %d items at %s%s. Scan again in 15 min, and at other times of day, to learn more.")

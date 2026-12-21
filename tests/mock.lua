@@ -831,6 +831,7 @@ local function BuildAHFrame(W)
     f.QuantityInput = { SetQuantity = function(q, v) q.v = v end, GetQuantity = function(q) return q.v or 1 end }
     f.posts = 0
     function f:UpdatePostState() self.posts = self.posts + 1 end
+    function f:OnDurationUpdated() self:UpdatePostState() end
     function f:GetItem() return self.itemLocation end
     function f:GetQuantity() return self.QuantityInput:GetQuantity() end
     function f:GetDuration() return tonumber(G.GetCVar("auctionHouseDurationDropdown")) end

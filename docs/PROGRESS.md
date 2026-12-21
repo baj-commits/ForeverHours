@@ -7,7 +7,7 @@ A new session can continue from this file alone. The full brief is summarised at
 ## Where things are
 | Stage | Release | State |
 |---|---|---|
-| 1 | 1.3.0: audit, fixes, speed, minimap icon | in review |
+| 1 | 1.3.0: audit, fixes, speed, minimap icon | done, reviewed, waiting for in-game checks |
 | 2 | 2.0.0-beta: theme, Shopping, Selling, Cancelling and ForeverHours tabs, tooltips, warnings | not started |
 | 3 | 2.0.0: crafting, "what should I do right now?", polish | not started |
 
@@ -35,3 +35,28 @@ Rules of the code:
 - Bags 0 to 5 hold sellable items; 5 is the reagent bag.
 - Crafting is `Blizzard_Professions` with a `Camelot` override.
 - Restricted calls (post, cancel, bid, start commodity purchase) work from ordinary addon code as long as they come directly from a click.
+
+## The release zip
+`git archive --format=zip -o ForeverHours-<version>.zip HEAD ForeverHours` gives a zip with only the `ForeverHours/` folder. Zips aren't committed.
+
+## The brief, in short
+The owner is Baj. The addon is for WoW Forever 1.60.1 (interface 16001): vanilla content on the modern client, so modern `C_AuctionHouse` calls.
+
+**Stage 1 (1.3.0):** audit and test the maths, fix the nine suspected bugs, keep any frame under about 5 ms with 50,000 listings and 10,000 items, no memory growth, minimap icon centred.
+
+**Stage 2 (2.0.0-beta):**
+- `Theme.lua` holds every colour, font size and spacing; no raw colours elsewhere. Dark theme: window `#0e1116`, panel `#151a21`, hover `#1c232c`, border `#2a3441`, text `#e6edf3`, muted `#8a93a3`, cyan `#4fc3f7` used sparingly; blue = cheap, orange = pricey. Contrast 4.5 or more, 1-pixel borders at any UI scale, nothing clipped. Covers every surface.
+- Tabs added to Blizzard's auction house window; Blizzard's own tabs keep working.
+  - **Shopping:** name search with exact match; filters for category, quality, required level, item level, price. Lists: create, rename, reorder, delete, search a whole list with one click, import and export as text, results as CSV. Results show price, quantity, compared with normal, good time to buy or not. Click for price history and the best-hours bar. Starred items become the default list.
+  - **Selling:** sellable bag items, filter, hide items. Current listings, price history, suggested price with the reason, quantity, duration, deposit, fee, what you keep, how long to sell. Undercut by percentage, fixed amount, or match. Optionally pick the next item after posting.
+  - **Cancelling:** your auctions, which are undercut and by how much, cancel cost. Undercut scan one by one. **Cancel next** cancels one per click. Say when leaving it up is better.
+  - **ForeverHours:** full scan with progress and cooldown, optional scan on opening (off by default), last scan, how much data, settings page.
+- All tabs: right-click a header to choose columns, click to sort, both remembered.
+- Tooltips: price and its age, vendor price, best hours, stack total with Shift. Disenchant value only with reliable Forever data.
+- Warnings that need a second click: below vendor, far below normal, missing or extra digit, buying far above normal.
+
+**Stage 3 (2.0.0):** a Search button for a recipe's reagents when crafting and auction windows are both open; crafting cost, sale price and profit after fees (vendor reagents at vendor price, missing prices said out loud). A Crafting view with the most profitable recipes seen. The first screen answers "what should I do right now?" with the best few things to farm, buy, sell or craft, and why. Keep Deals, Shopping list, My Bags, Farming, Help, Flip.
+
+**Rules:** one click, one action (every buy, bid, post, cancel from its own click). Respect the throttle and scan cooldown; automatic searching only for the sniper and searches the player started. No taint: hook safely, never replace Blizzard functions. Nothing copied from Auctionator; works beside it; its prices stay a fallback; players can hide our tabs. 1.2.3 data carries over; saved data can't grow without limit. No reliance on English names. Estimates are marked, and "not enough data" is said. Nothing existing breaks without a reason given.
+
+**Before each stage is done:** all tests and luacheck clean; mock run-through of login, open, scan, close mid-scan, search, post, cancel, buy, `/reload`, and again with Auctionator; a test that one click never does more than one action; a fresh reviewer tries to break it; README, changelog and TESTING updated in plain English; zip with only `ForeverHours/`. Then a short report. Never claim something works in the real game.

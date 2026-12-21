@@ -60,7 +60,9 @@ local function ReadBrowse(pause)
       if id and price and price >= floorP and not r.containsOwnerItem then
         ns.live[id] = { price = price, ts = now }
         st:Observe(id, now, price, nil, nil)
-        ns.AddDeal(ns.DealFor(id, { { price } }, ns.StatsOr(st:Stats(id, now), ctx, id), ctx, ns.VendorPrice(id), "AH browse", now), page.sniper)
+        local deal = ns.DealFor(id, { { price } }, ns.StatsOr(st:Stats(id, now), ctx, id), ctx, ns.VendorPrice(id), "AH browse", now)
+        if deal then ns.AddDeal(deal, page.sniper)
+        elseif ns.deals[id] and ns.deals[id].ts <= now then ns.deals[id] = nil end   -- somebody was faster
         st:Save(id)
         n = n + 1
       end
@@ -81,13 +83,18 @@ end
 -------------------------------------------------------------------- item / commodity search results
 -- When you click into an item (or the sell window loads listings), the AH sends every listing of it,
 -- marked when it's yours. That gives exact, fresh competition for the items you care about most.
-local function ApplyListings(key, others, mineList, now)
+-- full = false: the auction house has more rows than it sent so far.
+local function ApplyListings(key, others, mineList, now, full)
   table.sort(others, function(a, b) return a[1] < b[1] end)
   ns.ladder[key], ns.ladderAt[key] = others, now
   ns.live[key] = others[1] and { price = others[1][1], ts = now } or nil
   -- replace your auctions of this item with what the search just showed
   local keep = {}
-  for _, a in ipairs(ns.mine) do if a.key ~= key then keep[#keep + 1] = a end end
+  local shown = {}
+  for _, a in ipairs(mineList) do shown[a.unit] = true end
+  for _, a in ipairs(ns.mine) do
+    if a.key ~= key or (full == false and not shown[a.unit]) then keep[#keep + 1] = a end
+  end
   for _, a in ipairs(mineList) do keep[#keep + 1] = a end
   ns.mine = keep
   local st = ns.Store()
@@ -119,7 +126,7 @@ function ns.OnCommodityResults(itemID)
       if own > 0 and r.containsOwnerItem then mineList[#mineList + 1] = { key = itemID, unit = r.unitPrice, qty = own } end
     end
   end
-  ApplyListings(itemID, others, mineList, Now())
+  ApplyListings(itemID, others, mineList, Now(), ns.Ask(C_AuctionHouse.HasFullCommoditySearchResults, itemID))
 end
 
 function ns.OnItemResults(itemKey)
@@ -146,7 +153,16 @@ function ns.OnItemResults(itemKey)
     end
   end
   if not next(byKey) then Entry(ns.KeyFromItemKey(itemKey)) end   -- none listed: forget the old ones
-  for key, e in pairs(byKey) do ApplyListings(key, e.others, e.mine, now) end
+  local full = ns.Ask(C_AuctionHouse.HasFullItemSearchResults, itemKey)
+  -- The sell window searches every suffix at once (no item level or suffix in the key), so a suffix we knew
+  -- about that isn't in the results has sold out.
+  if full ~= false and (itemKey.itemSuffix or 0) == 0 and (itemKey.itemLevel or 0) == 0 and ns.MayVary(itemKey.itemID) then
+    local prefix = itemKey.itemID .. ":"
+    for _, t in ipairs({ ns.ladder, ns.live, ns.deals }) do
+      for key in pairs(t) do if type(key) == "string" and key:sub(1, #prefix) == prefix then Entry(key) end end
+    end
+  end
+  for key, e in pairs(byKey) do ApplyListings(key, e.others, e.mine, now, full) end
 end
 
 -------------------------------------------------------------------- your own auctions
