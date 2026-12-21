@@ -100,5 +100,13 @@ return function(T)
     for _, r in ipairs(ns.BuildNow(from, { now = NOW })) do ids[#ids + 1] = r.verb .. r.id end
     eq(table.concat(ids, " "), "Buy1 Buy3 Sell7 Buy8 Craft9 Farm11")
     eq(#ns.BuildNow({}, { now = NOW }), 0)
+    -- little to do of one kind: more of the others, up to 6 in all, still grouped and never twice
+    local function Ids(f) local t = {} for _, r in ipairs(ns.BuildNow(f, { now = NOW })) do t[#t + 1] = r.verb .. r.id end return table.concat(t, " ") end
+    local farm = {}
+    for i = 1, 9 do farm[i] = { id = 20 + i, perDay = 100 - i } end
+    eq(Ids({ farm = farm }), "Farm21 Farm22 Farm23 Farm24 Farm25 Farm26")
+    eq(Ids({ deals = from.deals, farm = farm }), "Buy1 Buy3 Buy4 Farm21 Farm22 Farm23")
+    eq(Ids({ craft = { { id = 21, profit = 5 } }, farm = farm }), "Craft21 Farm22 Farm23 Farm24 Farm25 Farm26")
+    eq(Ids({ craft = { { id = 9, profit = 5 } } }), "Craft9")
   end)
 end

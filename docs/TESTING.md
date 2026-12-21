@@ -24,6 +24,7 @@ Everything under 2.0.0-beta and 1.3.0 below still applies. The new parts:
 ### Right now
 - [ ] `/fh` opens on **Right now**. The advice makes sense for your character, and matches what the other tabs say.
 - [ ] Come back hours after your last scan: a line says how old it is.
+- [ ] With little to do, it still lists up to 6 things, with small charts underneath that are easy to read.
 
 ### Crafting
 - [ ] Open a profession. A panel sits under the window, not covering anything (try UI scale 0.64 and 1.15, and with the auction house open beside it).

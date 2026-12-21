@@ -755,13 +755,15 @@ function K.PriceChart(parent, width, height)
     self.note:SetText(n == 0 and "No price history yet" or "")
     self.top:SetText(n > 0 and money(hi) or "")
     self.bottom:SetText(n > 0 and money(lo) or "")
-    self.right:SetText(n > 0 and "today" or "")
-    local room = self:GetHeight() - 34
+    local low = self:GetHeight() < 60   -- no room for a line of text under the columns
+    self.right:SetText(n > 0 and not low and "today" or "")
+    local floorY = low and 7 or 18
+    local room = self:GetHeight() - floorY - (low and 7 or 16)
     for i = 0, 13 do
       local d, c = days and days[i], self.cols[i]
       c.range:SetShown(d and true or false) c.mid:SetShown(d and true or false)
       if d then
-        local function y(p) return 18 + (hi > lo and (p - lo) / (hi - lo) or 0.5) * room end
+        local function y(p) return floorY + (hi > lo and (p - lo) / (hi - lo) or 0.5) * room end
         local x = left + (13 - i) * w + w / 2
         c.range:ClearAllPoints() c.range:SetPoint("BOTTOM", f, "BOTTOMLEFT", x, y(d.low) - 1)
         c.range:SetHeight(max(2, y(d.high) - y(d.low) + 2))

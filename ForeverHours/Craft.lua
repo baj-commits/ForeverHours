@@ -195,7 +195,8 @@ end
 -------------------------------------------------------------------- what should I do right now?
 -- Picks the best few things out of the other lists. Every row is one of theirs, plus `tab` (which list it came
 -- from, so it's drawn the same way) and `verb`. from = { undercut, deals, sell, shop, craft, farm }.
-local PLAN = {   -- list, verb, how many at most, which rows count
+ns.NOW_ROWS = 6   -- if some lists have nothing to offer, the others may add more, up to this many in all
+local PLAN = {   -- list, verb, how many to begin with, which rows count
   { "deals", "Buy", 2, function(r, ctx) return ctx.now - r.ts <= 3600 end },
   { "undercut", "Cancel", 1, function() return true end },
   { "sell", "Sell", 2, function(r) return (r.advice == "now" or r.advice == "vendor") and r.value > 0 end },
@@ -203,19 +204,32 @@ local PLAN = {   -- list, verb, how many at most, which rows count
   { "craft", "Craft", 2, function(r) return r.profit ~= nil and r.profit > 0 end },
   { "farm", "Farm", 2, function(r) return r.perDay > 0 end },
 }
-function ns.BuildNow(from, ctx)
+-- bonus: how many more each list may add, as long as `spare` lasts
+local function Pick(from, ctx, bonus, spare)
   local out, seen = {}, {}
   for _, p in ipairs(PLAN) do
     local n = 0
     for _, r in ipairs(from[p[1]] or {}) do
-      if n >= p[3] then break end
+      if n >= p[3] + (spare > 0 and bonus or 0) then break end
       if not r.nodata and not r.unknown and not seen[r.id] and p[4](r, ctx) then
         local row = {}
         for k, v in pairs(r) do row[k] = v end
         row.tab, row.verb = p[1] == "undercut" and "sell" or p[1], p[2]
         out[#out + 1], seen[r.id], n = row, true, n + 1
+        if n > p[3] then spare = spare - 1 end
       end
     end
+  end
+  return out
+end
+function ns.BuildNow(from, ctx)
+  local out = Pick(from, ctx, 0, 0)
+  local spare = ns.NOW_ROWS - #out
+  for bonus = 1, spare do
+    local more = Pick(from, ctx, bonus, spare)
+    if #more == #out then break end
+    out = more
+    if #out >= ns.NOW_ROWS then break end
   end
   return out
 end

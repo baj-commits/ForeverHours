@@ -260,4 +260,21 @@ return function(T)
     W:Hardware(ns.SearchAH, 100) W:Advance(1) eq(set, 0) eq(W.ah.sent, n + 1)
     W:Check()
   end)
+
+  test("under a short list: small charts for more items, never one giant one", function()
+    local W, ns = Open()
+    for n = 1, 8 do
+      ns.ShownDeals = function()
+        local out = {}
+        for i = 1, n do out[i] = { id = 100 + i, ts = ns.Now(), profit = 100, qty = 1, buy = 100, sell = 300, price = 100, pct = 50 } end
+        return out
+      end
+      ns.Show("deals") ns.Refresh() W:Advance(0.5)
+      local charts, count = {}, 0
+      for _, d in ipairs(W:DrawList(W.G.ForeverHoursFrame)) do local p = d.f:GetParent() if rawget(p, "Draw") then charts[p] = true end end
+      for c in pairs(charts) do count = count + 1 assert(c:GetHeight() <= 100 and c:GetHeight() >= 36, "height " .. c:GetHeight()) end
+      eq(count, n > 6 and 0 or math.min(n, math.ceil((8 - n) / 3)), n .. " items")
+    end
+    W:Check()
+  end)
 end

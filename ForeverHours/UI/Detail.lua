@@ -13,12 +13,13 @@ function ns.VerdictText(v, now)
   return T.Color("muted", "Not enough data")
 end
 
--- width x 118. :Set(key, stats) fills it, :Set(nil) empties it. :Tall(h) makes it higher.
+-- width x 118. :Set(key, stats) fills it, :Set(nil) empties it. :Fill(h) gives it
+-- another height and leaves out the line about the hours.
 function ns.ItemChart(parent, width)
   local f = K.New("Frame", parent)
   local Money = f.native and ns.Coins or ns.Money
   f:SetSize(width, 118)
-  function f:Tall(h) self:SetHeight(h) self.chart:SetHeight(h - 42) end
+  function f:Fill(h) self:SetHeight(h) self.chart:SetHeight(h - 18) self.hours:Hide() end
   f.chart = K.PriceChart(f, width, 76)
   f.chart:SetPoint("TOPLEFT")
   local cell = math.floor(width / 24)

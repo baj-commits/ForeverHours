@@ -47,7 +47,7 @@ For planning anywhere, away from the auction house too. It only opens when you a
 
 **Selling:** when you put an item in Blizzard's sell window, ForeverHours suggests a price and how fast it should sell. **Use** fills in the price; you still click Post.
 
-When a list is short, the space under it shows one item's last 14 days, its best hours and its normal price. Point at another row to see that one.
+When a list is short, the space under it shows the last 14 days, best hours and normal price of one or two of its items. Point at another row to see that one.
 
 The bar under an item shows the next 24 hours: **blue = cheap, orange = pricey**. All times are your local time.
 
