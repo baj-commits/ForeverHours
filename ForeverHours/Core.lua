@@ -248,11 +248,18 @@ end
 
 -- Farming and Flip look at every item, so they are built in the background; the last result stays on
 -- screen until then. They change when a full scan does, not with every search.
+-- The same as GetStats, but nil for items whose statistics aren't worked out yet (see ns.Warm).
+local readyStats = setmetatable({}, { __index = function(_, key)
+  local st, now = ns.Store(), Now()
+  return st:HasStats(key, now) and st:Stats(key, now) or nil
+end })
+function ns.ReadyStats() return readyStats end
+
 -- Are the statistics of these items ready? If not, work them out in the background ("warm" when done).
 function ns.Warm(ids)
   local st, now, cold = ns.Store(), Now(), {}
   for _, id in ipairs(ids) do if not st:HasStats(id, now) then cold[#cold + 1] = id end end
-  if #cold <= 5 then return true end
+  if #cold <= 1 then return true end
   if not ns.JobRunning("warm") then
     ns.Job("warm", function(pause)
       for _, id in ipairs(cold) do pause() st:Stats(id, now) end

@@ -9,13 +9,13 @@ A new session can continue from this file alone. The full brief is summarised at
 |---|---|---|
 | 1 | 1.3.0: audit, fixes, speed, minimap icon | done, reviewed, waiting for in-game checks |
 | 2 | 2.0.0-beta: theme, Shopping, Selling, Cancelling and ForeverHours tabs, tooltips, warnings | done, reviewed, waiting for in-game checks |
-| 3 | 2.0.0: crafting, "what should I do right now?", polish | in progress |
+| 3 | 2.0.0: crafting, "what should I do right now?", polish | built and tested offline, being reviewed |
 
 ## How the code is laid out
 `ForeverHours/` in load order (see the .toc):
-- **Pure Lua, tested without the game:** `Jobs.lua` (work in small slices, pausable sort), `Price.lua` (the only undercut and deposit rules), `History.lua` (saved prices, statistics), `Advice.lua` (deals, bags, farming, flips), `Theme.lua` (every colour, size and spacing), `Lists.lua` (shopping lists, import and export, CSV), `Checks.lua` (warnings, buy verdicts, cancel advice).
-- **Game side:** `Core.lua` (settings, which auction house, store, change counters, background lists, saved-data upgrades), `Items.lua` (item keys, random suffixes, deposits, bags), `Market.lua` (deals, browsing, item searches, own auctions), `Scan.lua`, `Sniper.lua`, `Requests.lua` (the one queue for everything our tabs ask the server), `Shop.lua` (lists, searching, buying), `Sell.lua`, `Cancel.lua`, `Events.lua` (last).
-- **`UI/`:** `Format`, `Controls` (every themed control), `Rows`, `Window` (our own window), `Tooltip`, `SellHelper`, `Minimap`, `Slash`, `Detail` (price chart and hours), `AHWindow` (the panel that holds our tabs), `ShopTab`, `SellTab`, `CancelTab`, `HomeTab`.
+- **Pure Lua, tested without the game:** `Jobs.lua` (work in small slices, pausable sort), `Price.lua` (the only undercut and deposit rules), `History.lua` (saved prices, statistics), `Advice.lua` (deals, bags, farming, flips), `Theme.lua` (every colour, size and spacing), `Lists.lua` (shopping lists, import and export, CSV), `Checks.lua` (warnings, buy verdicts, cancel advice), `Craft.lua` (crafting cost and profit, the Crafting list, what goes on the "Right now" screen).
+- **Game side:** `Core.lua` (settings, which auction house, store, change counters, background lists, saved-data upgrades), `Items.lua` (item keys, random suffixes, deposits, bags), `Market.lua` (deals, browsing, item searches, own auctions), `Scan.lua`, `Sniper.lua`, `Requests.lua` (the one queue for everything our tabs ask the server), `Shop.lua` (lists, searching, buying), `Sell.lua`, `Cancel.lua`, `Recipes.lua` (recipes you know, vendor prices, what a reagent costs), `Events.lua` (last).
+- **`UI/`:** `Format`, `Controls` (every themed control), `Rows`, `Window` (our own window), `Tooltip`, `SellHelper`, `Minimap`, `Slash`, `Detail` (price chart and hours), `AHWindow` (the panel that holds our tabs), `ShopTab`, `SellTab`, `CancelTab`, `HomeTab`, `CraftPanel` (under Blizzard's crafting window).
 
 Rules of the code:
 - Long loops go in `ns.Job(name, fn)` and call `pause()`. Never pause inside `pcall`, a sort comparison, or a `pairs()` loop over a shared table.
@@ -24,6 +24,8 @@ Rules of the code:
 - Our tabs never call restricted functions except in `ns.AskPrice`, `ns.ConfirmBuy`, `ns.Post`, `ns.ConfirmPost` and `ns.CancelOne`, each straight from a button.
 - Stars live in `ForeverHoursDB.watch`; `ForeverHoursDB.lists[1]` is the starred list and only stores its name searches.
 - Every price suggestion goes through `ns.Undercut` / `ns.PostPrice` with `ctx`.
+- Statistics cost about a millisecond per item the first time. Call `ns.Warm(ids)` before drawing many: it works them out in the background and sends "warm" when done.
+- Vendor prices are only ever learned from vendors (`ForeverHoursDB.vendorBuy`, copper each). There was a built-in list; public sources don't say whether their prices are per piece or per stack, so it was dropped.
 - Item keys: `itemID`, `"itemID:suffix"`, or `"itemID:b<bonus>"` until the suffix is learned (see `Items.lua`).
 
 ## Testing

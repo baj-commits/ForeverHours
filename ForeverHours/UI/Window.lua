@@ -17,11 +17,10 @@ local TABS = {
 
 -- What each tab's list is made from (see ns.Changed). Nothing else makes it rebuild or redraw.
 local DEPENDS = {
-  now = { deals = true, bags = true, warm = true, mine = true, prices = true, watch = true, craft = true, recipes = true, farm = true,
-    scan = true, settings = true,
-    house = true },
+  now = { deals = true, dealsReady = true, bags = true, warm = true, mine = true, prices = true, watch = true, craft = true, recipes = true, farm = true,
+    scan = true, settings = true, house = true },
   craft = { craft = true, prices = true, recipes = true, watch = true, settings = true, house = true },
-  deals = { deals = true, watch = true, settings = true, house = true },
+  deals = { deals = true, dealsReady = true, watch = true, settings = true, house = true },
   shop = { watch = true, prices = true, settings = true, house = true },
   sell = { bags = true, warm = true, mine = true, prices = true, watch = true, settings = true, house = true },
   farm = { farm = true, scan = true, watch = true, settings = true, house = true },
@@ -120,7 +119,10 @@ ns.On("scan", UpdateBar)
 local function PaintRows(now)
   local maxOff = max(0, #list - ROWS)
   if offset > maxOff then offset = maxOff end
-  local stats = ns.GetStats()
+  local ids = {}
+  for i = 1, ROWS do ids[i] = list[offset + i] and list[offset + i].id end
+  -- new items: their hour bars follow a moment later, when their history has been read in the background
+  local stats = ns.Warm(ids) and ns.GetStats() or ns.ReadyStats()
   ns.waitingItems = false
   for i = 1, ROWS do ns.FillRow(rows[i], list[offset + i], now, stats, active) end
   view.total, view.offset = #list, offset
@@ -131,9 +133,10 @@ end
 local function Bags(ctx)
   local bag, ids = ns.BagItems(), {}
   for i, b in ipairs(bag) do ids[i] = b.id end
+  for _, a in ipairs(ns.mine or {}) do ids[#ids + 1] = a.key end
   local ready = ns.Warm(ids)
   local undercut = ns.BuildUndercut(ns.mine, ns.GetStats(), ctx)
-  if not ready then return undercut, {}, nil, true end
+  if not ready then return {}, {}, nil, true end
   return undercut, ns.BuildSell(bag, ns.GetStats(), ctx)
 end
 
@@ -142,13 +145,20 @@ local function BuildList(ctx)
     local undercut, bags, _, busy = Bags(ctx)
     local farm, busyFarm = ns.BackgroundList("farm")
     local craft, busyCraft = ns.CraftList()
-    return ns.BuildNow({ deals = ns.DealList(), undercut = undercut, sell = bags, craft = craft, farm = farm,
-      shop = ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx) }, ctx), nil, busy or busyFarm or busyCraft
+    local deals, busyDeals = ns.ShownDeals()
+    -- the same advice as the Cancelling tab: not the ones better left up
+    local cancel, advised = {}, {}
+    for _, r in ipairs(#undercut > 0 and ns.CancelRows(ctx) or {}) do if r.state == "cancel" then advised[r.key .. "|" .. r.unit] = true end end
+    for _, r in ipairs(undercut) do if advised[r.id .. "|" .. r.mine] then cancel[#cancel + 1] = r end end
+    return ns.BuildNow({ deals = deals, undercut = cancel, sell = bags, craft = craft, farm = farm,
+      shop = ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx) }, ctx), nil, busy or busyFarm or busyCraft or busyDeals
   elseif active == "craft" then
     local items, busy = ns.CraftList()
     return items, nil, busy
   end
-  if active == "deals" then return ns.DealList()
+  if active == "deals" then
+    local items, busy = ns.ShownDeals()
+    return items, nil, busy
   elseif active == "shop" then return ns.BuildShop(ForeverHoursDB.watch, ns.GetStats(), ctx)
   elseif active == "sell" then
     local items, bags, total, busy = Bags(ctx)
@@ -182,6 +192,9 @@ function ns.Refresh()
   local lines = {}
   if intro ~= "" then lines[1] = intro end
   if active ~= "help" and active ~= "deals" and notes[1] then lines[#lines + 1] = WARN .. notes[1] .. "|r" end
+  if active == "now" and ctx.scannedAt and now - ctx.scannedAt > 3600 then
+    lines[#lines + 1] = WARN .. format("Your last scan was %s. Scan again for advice you can count on.", ns.Ago(ctx.scannedAt, now)) .. "|r"
+  end
   if busy then lines[#lines + 1] = DIM .. "updating prices...|r" end
   notesText:SetText(table.concat(lines, "\n"))
 
@@ -232,6 +245,7 @@ ns.On("changed", function(...)
   for i = 1, select("#", ...) do
     if depends[select(i, ...)] then return ns.RefreshSoon() end
   end
+  if (...) == "warm" and frame and frame:IsShown() then PaintRows(ns.Now()) end
 end)
 
 local function Build()

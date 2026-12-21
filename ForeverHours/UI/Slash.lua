@@ -28,7 +28,7 @@ local HELP = {
   "/fh reset - forget the prices for this auction house      /fh help all - every command",
 }
 local HELP_ALL = {
-  "/fh deals, /fh shop, /fh bags, /fh farm, /fh help - open a tab",
+  "/fh now, /fh deals, /fh shop, /fh bags, /fh craft, /fh farm, /fh help - open a tab",
   "/fh pct N - cheap = N% under normal      /fh deal N - deals need N% profit",
   "/fh flip N - flips need an N% swing      /fh fee N or auto - AH fee (auto: 5%, Blackwater 15%)",
   "/fh min 10s - ignore cheaper items       /fh hours N - shopping list looks N hours ahead",
@@ -45,7 +45,8 @@ SlashCmdList.FOREVERHOURS = function(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   local S = ForeverHoursDB.settings
   local n = tonumber(arg)
-  local TABNAMES = { deals = "deals", shop = "shop", shopping = "shop", buy = "shop", sell = "sell", bags = "sell",
+  local TABNAMES = { now = "now", craft = "craft", crafting = "craft",
+                     deals = "deals", shop = "shop", shopping = "shop", buy = "shop", sell = "sell", bags = "sell",
                      farm = "farm", farming = "farm", flip = "flip", status = "help" }
   if cmd == "" then ns.Toggle()
   elseif TABNAMES[cmd] and arg == "" then

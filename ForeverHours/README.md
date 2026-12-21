@@ -29,13 +29,17 @@ ForeverHours adds four tabs to the auction house window. Blizzard's own tabs kee
 ## Our own window (`/fh`)
 | Tab | What it shows |
 |---|---|
+| **Right now** | The best few things to buy, sell, cancel, craft or farm at this moment, and why. |
 | **Deals** | Cheap listings you can buy now and resell for a profit after the AH fee, or sell to a vendor for more than they cost. Click a row to find it in the AH. You always do the buying. |
 | **Shopping list** | Items you starred: whether they're cheap now, or when they usually are. |
 | **My Bags** | What your bags are worth, the price to post at, and whether to post now, wait for a better hour, hold, or sell to a vendor. It also warns when someone has undercut one of your auctions. |
+| **Crafting** | The recipes you know, best earners first: cost, sale price and profit after the fee. Open each profession once to add its recipes. |
 | **Farming** | Trade goods worth gathering: what you could make a day selling about a quarter of what the market buys, and the best hour to sell. |
 | **Help** | Your auction house, the getting-started checklist, and tips. |
 
 **Sniper:** with the AH open, the sniper searches your starred items first, then valuable ones, one every 3 seconds. It beeps when it finds a new deal (or a cheaper listing of one). Your AH list changes as it searches, and it pauses while you use the AH yourself. If the game ever blocks automatic searches, bind a key to **ForeverHours: next sniper search** (Keybindings > AddOns) and press it to search one item at a time.
+
+**Crafting window:** a panel under it shows the cost, sale price and profit of the recipe you're looking at. With the auction house open, **Search reagents** looks them all up. Vendor prices are learned when you open a vendor's shop, and a missing price is named, never counted as zero.
 
 **Clicking into an item** in the AH also teaches ForeverHours every listing of it, including which ones are yours, so undercut alerts and posting prices are up to date without a full scan.
 

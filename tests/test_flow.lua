@@ -39,7 +39,7 @@ return function(T)
     W:Advance(900) W:OpenAH() W:Advance(1)
     T.Scan(W)
     if updated then updated() end
-    for _, tab in ipairs({ "deals", "shop", "sell", "farm", "flip", "help" }) do ns.Show(tab) W:Advance(1) end
+    for _, tab in ipairs({ "now", "deals", "shop", "sell", "craft", "farm", "flip", "help" }) do ns.Show(tab) W:Advance(1) end
     W:Hardware(ns.SearchAH, 200) W:Advance(2)
     C.SendSearchQuery(C.MakeItemKey(200, 30, 0), {}, false) W:Advance(1)
     -- buying: your own two clicks for a commodity, one for an item
@@ -128,7 +128,7 @@ return function(T)
     -- 1.2.3 lumped both suffixes into item 300: kept, but not used as a price
     assert(st.house.items[300], "nothing deleted") eq(st:Stats(300, W.now), nil)
     assert(st:Stats("300:14303", W.now).base > 50000, "browsed suffix price kept")
-    for _, tab in ipairs({ "deals", "shop", "sell", "farm", "help" }) do W.ns.Show(tab) W:Advance(1) end
+    for _, tab in ipairs({ "now", "deals", "shop", "sell", "craft", "farm", "help" }) do W.ns.Show(tab) W:Advance(1) end
     W:Check()
   end)
 
@@ -193,7 +193,7 @@ return function(T)
         end
       end
     end
-    for _, tab in ipairs({ "deals", "shop", "sell", "farm", "flip", "help" }) do
+    for _, tab in ipairs({ "now", "deals", "shop", "sell", "craft", "farm", "flip", "help" }) do
       ns.Show(tab) W:Advance(0.6)
       ClickAll(W.G.ForeverHoursFrame)
     end

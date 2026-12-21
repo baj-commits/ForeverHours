@@ -105,4 +105,46 @@ return function(T)
     local W2 = World({ setup = Setup }) W2:Login(db) W2:Advance(1)
     assert(next(W2.ns.MyRecipes())) W2:Check()
   end)
+
+  test("right now: says when the last scan is too old to count on", function()
+    local W, ns = Go()
+    W:OpenAH() W:Advance(1) T.Scan(W) W:CloseAH()
+    ns.Show("now") W:Advance(1)
+    eq(T.FindText(W, W.G.ForeverHoursFrame, "Your last scan was"), nil)
+    W:Advance(3 * 3600, 60) ns.Refresh()
+    assert(T.FindText(W, W.G.ForeverHoursFrame, "Your last scan was 3 h ago"))
+    W:Check()
+  end)
+
+  test("thousands of deals are sorted in the background, and don't follow you to another auction house", function()
+    local W, ns = Go()
+    W:OpenAH() W:Advance(1)
+    for i = 1, 3000 do ns.deals[10000 + i] = { id = 10000 + i, ts = ns.Now(), price = 100, profit = i, qty = 1, cost = 100, post = 200, src = "full scan" } end
+    ns.Changed("deals")
+    local _, busy = ns.ShownDeals() eq(busy, true) W:Advance(1)
+    local list = ns.ShownDeals() eq(#list, 300) eq(list[1].profit, 3000) eq(list[300].profit, 2701)
+    for k in pairs(ns.deals) do ns.deals[k] = nil end
+    ns.Changed("house", "deals") eq(#ns.ShownDeals(), 0)
+    W:Check()
+  end)
+
+  test("right now: only says cancel where the Cancelling tab does", function()
+    local W = World({ setup = function(W)
+      for i = 1, 8 do W:AddListing({ id = 200, price = 60000 + i }) end   -- eight cheaper ones, one sells a day
+      W:AddListing({ id = 200, price = 62000, mine = true })
+      W:AddListing({ id = 100, qty = 5, price = 990 }) W:AddListing({ id = 100, qty = 40, price = 1000, mine = true })
+      W:AddListing({ id = 100, qty = 500, price = 1300 })
+    end })
+    local ns = Start(W, { [200] = History(W.ns, 61000, { sold = 1, watched = 86400 }), [100] = History(W.ns, 1000, { sold = 400, watched = 86400 }) })
+    W:OpenAH() W:Advance(1) T.Scan(W)
+    ns.Show("now") W:Advance(2)
+    local want = {}
+    for _, r in ipairs(ns.CancelRows(ns.Context())) do want[r.key] = r.state end
+    eq(want[100], "leave") eq(want[200], "cancel")
+    local f = W.G.ForeverHoursFrame
+    assert(T.FindText(W, f, "Cancel  ")) local n = 0
+    local function walk(x) if x.__type == "FontString" and x:IsVisible() and (x:GetText() or ""):find("Undercut", 1, true) then n = n + 1 end for _, c in ipairs(x.__children or {}) do walk(c) end end
+    walk(f) eq(n, 1, "only one of the two")
+    W:Check()
+  end)
 end

@@ -38,9 +38,11 @@ ForeverHours adds four tabs to the auction house window. Blizzard's own tabs kee
 ## Our own window (`/fh`)
 | Tab | What it shows |
 |---|---|
+| **Right now** | The best few things to buy, sell, cancel, craft or farm at this moment, and why. |
 | **Deals** | Cheap listings you can buy now and resell for a profit after the AH fee, or sell to a vendor for more than they cost. Shows how many to buy, the profit, the resale price and how fast it should sell. Click a row to find it in the AH. You always do the buying. |
 | **Shopping list** | Items you starred: whether they're cheap now, or when they usually are. |
 | **My Bags** | What your bags are worth, the price to post at, and whether to post now, wait for a better hour, hold, or sell to a vendor. Warns when someone has undercut your auctions and flags items that hardly sell. |
+| **Crafting** | The recipes you know, best earners first: cost, sale price and profit after the fee. Open each profession once to add its recipes. |
 | **Farming** | Trade goods worth gathering: what you could make a day selling a realistic share of the market, and the best hour to sell. |
 | **Help** | Your auction house, the getting-started checklist, and tips. |
 

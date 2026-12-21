@@ -2,6 +2,23 @@
 
 The offline tests check the maths, the rules (one click, one action) and a simulated auction house. They can't show how the game really looks or behaves, so please try these. Turn on error popups first: `/console scriptErrors 1`.
 
+## 2.0.0
+
+Everything under 2.0.0-beta and 1.3.0 below still applies. The new parts:
+
+### Right now
+- [ ] `/fh` opens on **Right now**. The advice makes sense for your character, and matches what the other tabs say.
+- [ ] Come back hours after your last scan: a line says how old it is.
+
+### Crafting
+- [ ] Open a profession. A panel sits under the window, not covering anything (try UI scale 0.64 and 1.15, and with the auction house open beside it).
+- [ ] Choose a few recipes. Check one by hand: reagent prices, the total, the 5% fee.
+- [ ] Open the shop of a trade supplies vendor, then look at a recipe that uses thread or vials. The price per piece is right, also for things sold in fives.
+- [ ] A recipe with an unknown price names the missing item and shows no profit.
+- [ ] With the auction house open, press **Search reagents**. Our Shopping tab opens with them. Clicking a result fills in how many you need.
+- [ ] Craft something with our panel showing. No "action blocked" message.
+- [ ] `/fh craft` lists your recipes, on this character only.
+
 ## 2.0.0-beta
 
 Everything under 1.3.0 below still applies. The new parts:

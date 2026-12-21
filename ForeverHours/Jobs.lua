@@ -98,8 +98,8 @@ function ns.FinishJob(name)
   end
 end
 
--- The n items with the highest item[field], best first, without sorting the rest. Changes list.
-function ns.Best(list, n, field)
+-- The n items with the highest item[field], best first, without sorting the rest. Changes list. pause: in a job.
+function ns.Best(list, n, field, pause)
   local function less(a, b) return a[field] > b[field] end
   if #list <= n then table.sort(list, less) return list end
   local heap = {}   -- worst of the best so far on top
@@ -118,6 +118,7 @@ function ns.Best(list, n, field)
   for i = 1, n do heap[i] = list[i] end
   for i = floor(n / 2), 1, -1 do sink(i) end
   for i = n + 1, #list do
+    if pause then pause() end
     if list[i][field] > heap[1][field] then heap[1] = list[i] sink(1) end
   end
   table.sort(heap, less)

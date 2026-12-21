@@ -33,6 +33,35 @@ function ns.DealList()
   return ns.Best(out, ns.MAX_DEALS, "profit")
 end
 
+-- The same for the screen: list, still being updated. With thousands of deals it's worked out in the background.
+local best = { list = {} }
+function ns.ShownDeals()
+  local key = (ns.versions.deals or 0) .. ":" .. (ns.versions.house or 0) .. ":" .. (ns.versions.settings or 0) .. ":" .. floor(Now() / 300)
+  if best.key == key then return best.list, false end
+  if best.house ~= ns.versions.house then best = { list = {}, house = ns.versions.house } end   -- not the last place's deals
+  if (best.count or 0) < 1000 then
+    local n = 0
+    for _ in pairs(ns.deals) do n = n + 1 if n >= 1000 then break end end
+    if n < 1000 then best.list, best.key, best.count = ns.DealList(), key, 0 return best.list, false end
+  end
+  if not ns.JobRunning("list deals") then
+    local all, now, house = {}, Now(), ns.versions.house
+    ns.Job("list deals", function(pause)
+      for _, d in pairs(ns.deals) do all[#all + 1] = d end
+      pause()
+      local fresh = {}
+      for i = 1, #all do
+        pause()
+        if now - all[i].ts <= 30 * 60 then fresh[#fresh + 1] = all[i] end
+      end
+      local list = ns.Best(fresh, ns.MAX_DEALS, "profit", pause)
+      if house == ns.versions.house then best = { list = list, key = key, count = #fresh, house = house } end
+      ns.Emit("changed", "dealsReady")
+    end)
+  end
+  return best.list, true
+end
+
 -------------------------------------------------------------------- browsing
 -- True while the newest browse results come from the sniper's own search (not yours).
 local function FromSniper()

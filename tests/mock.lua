@@ -410,6 +410,7 @@ local function BuildAuctionHouse(W)
     AH.nextID = AH.nextID + 1
     l.auctionID = AH.nextID
     l.qty = l.qty or 1
+    if l.mine and not l.owner then l.owner = G.UnitName("player") end
     l.itemKey = { itemID = l.id, itemLevel = l.level or 0, itemSuffix = l.suffix or 0, battlePetSpeciesID = 0 }
     l.link = W:Link(l.id, l.suffix)
     AH.listings[#AH.listings + 1] = l
