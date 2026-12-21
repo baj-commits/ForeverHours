@@ -10,8 +10,10 @@ Everything under 2.0.0-beta and 1.3.0 below still applies. The new parts:
 - [ ] Open the auction house. Nothing of ours pops up: you only see Blizzard's window with four extra tabs, and nothing hangs under it.
 - [ ] Click each of our tabs. The page looks like Blizzard's: same stone, red buttons, list style, coin pictures. The round portrait, title, close button and your gold stay visible and nothing covers them.
 - [ ] No part of Blizzard's page shows through ours, also not near the edges or at the bottom beside your gold. Please send a screenshot of each tab.
-- [ ] Our tabs are the same height and style as Blizzard's, and sit on the same line. With Auctionator on, they're in a row of their own underneath.
+- [ ] Our tabs are the same height and style as Blizzard's, and sit on the same line, after the last tab of any other addon. Only when there's no room are they in a row underneath.
 - [ ] Go back and forth between ours and Blizzard's **Buy**, **Sell** and **Auctions**. The title changes each time, and the tab you were on can be clicked again.
+- [ ] With OneForAll and Cheap Upgrades on: no tab lies on top of another. Go from one of ours to **Upgrades**, **Alts** and **OFA** and straight back. Each click shows the right page, and only one tab looks selected.
+- [ ] Press **Find** in our window with the auction house open: our Shopping tab opens with that item. Then right-click a potion or bandage in your bags: no "action blocked" message.
 - [ ] Press Escape on one of our tabs: the auction house closes. Open it again: it starts on Blizzard's own page.
 - [ ] Drop-down menus, tick boxes, scrollbars and the filter window look like the game's and are easy to read.
 - [ ] **ForeverHours** tab: **Open the ForeverHours window** opens the separate window, and closes it again.
@@ -77,7 +79,7 @@ Everything under 1.3.0 below still applies. The new parts:
 - [ ] Change each setting, `/reload`, and check it stuck.
 - [ ] Switch on the automatic scan and reopen the auction house. It scans once, and not again within 15 minutes.
 - [ ] Hold Shift over a stack in your bags. The tooltip adds the total for the stack (move the mouse off and on again if it doesn't).
-- [ ] With Auctionator enabled: our tabs are in their own row, both addons' tabs work, no errors. Go from an Auctionator tab to one of ours and straight back: can you click it, or do you need another tab first?
+- [ ] With Auctionator enabled: no tabs overlap (ours are probably in their own row), both addons' tabs work, no errors. Go from an Auctionator tab to one of ours and straight back: can you click it, or do you need another tab first?
 
 ## 1.3.0
 

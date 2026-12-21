@@ -198,6 +198,8 @@ local function BuildWidgets(W)
   function M:GetBottom() return Units(self, 2) end
   function M:GetRight() return Units(self, 3) end
   function M:GetTop() return Units(self, 4) end
+  function M:GetRect() return self:GetLeft(), self:GetBottom(), self:GetWidth(), self:GetHeight() end   -- (left, bottom, width, height)
+  function M:IsObjectType(t) return self.__type == t or t == "Frame" and self.__children ~= nil end
   function M:GetCenter()
     local l, b, r, t = Rect(self)
     if not l then return nil end
@@ -861,6 +863,7 @@ local function BuildAHFrame(W)
     t.Text = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     t.Text.__fontSize = 10 t.Text:SetPoint("CENTER") t.Text:SetText(({ "Buy", "Sell", "Auctions" })[i]) t.Text:SetTextColor(1, 0.82, 0)
     t.__tabArt = Art(t, "tab")
+    t.LeftActive = t.__tabArt
     if i == 1 then t:SetPoint("TOPLEFT", ah, "BOTTOMLEFT", 20, 4) else t:SetPoint("LEFT", ah.Tabs[i - 1], "RIGHT", 3, 0) end
     t.displayMode = tabModes[i]
     t:SetScript("OnClick", function() ah:SetDisplayMode(t.displayMode) end)
@@ -883,6 +886,7 @@ local function BuildAHFrame(W)
   ah.MoneyFrameBorder:SetSize(158, 19) ah.MoneyFrameBorder:SetPoint("BOTTOMLEFT", 5, 6)
   Art(ah.MoneyFrameBorder, "gold")
   function ah:SetTitle(t) self.title = t self.TitleText:SetText(t) end
+  function ah:GetTitleText() return self.TitleText end
   function ah:UpdateTitle() self:SetTitle(({ "Browse Auctions", "Post Auctions", "Auctions" })[self.selectedTab]) end
   function ah:SetDisplayMode(mode)
     assert(type(mode) == "table", "SetDisplayMode needs a mode")
@@ -1228,6 +1232,7 @@ function Mock.new(opts)
       f:SetSize(10, 32)
       f:SetFrameLevel(f:GetFrameLevel() + 4)
       f.__tabArt = Art(f, "tab")
+      f.LeftActive = f.__tabArt
       Label(f, 10) f.Text:SetTextColor(1, 0.82, 0)
       local p = f:GetParent()
       p.Tabs = p.Tabs or {}

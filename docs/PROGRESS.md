@@ -19,7 +19,11 @@ A new session can continue from this file alone. The full brief is summarised at
 
 Two looks: our own window is dark with cyan; everything inside Blizzard's auction house window looks like Blizzard's. A frame with `.native = true` hands that down to every `K.` control made inside it (use `K.New` for plain frames in between). Colours then come from `Theme.blizzard`. On those pages show money with `ns.Coins`, elsewhere with `ns.Money`.
 
-Our auction house pages cover Blizzard's page and never hide or change it. They sit above its content (highest at frame level 350) and under its portrait (400) and border (500). Our tab buttons need a parent of their own, because their template adds itself to its parent's `Tabs`. Nothing of ours may open by itself with the auction house unless the player switched it on (`tests/test_native.lua`).
+Our auction house pages cover Blizzard's page and never hide or change it. They sit above its content (highest at frame level 350) and under its portrait (400) and border (500). Never call `AuctionHouseFrame:SetDisplayMode` from our code: that makes the game block using items from the bags while the auction house is open.
+
+Other addons' tabs: `UI/AHWindow.lua` looks at every button hanging under the window, whoever made it, and puts ours after the last one. It looks again a few times in the first 3 seconds, because some addons add theirs late. Don't add checks for addons by name. A page of ours lies over whatever was open, and closes when any other tab is clicked.
+
+Our tab buttons need a parent of their own, because their template adds itself to its parent's `Tabs`. Nothing of ours may open by itself with the auction house unless the player switched it on (`tests/test_native.lua`).
 
 Rules of the code:
 - Long loops go in `ns.Job(name, fn)` and call `pause()`. Never pause inside `pcall`, a sort comparison, or a `pairs()` loop over a shared table.

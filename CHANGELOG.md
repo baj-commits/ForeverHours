@@ -18,7 +18,12 @@ Everything in the beta, plus crafting and a first screen that tells you what to 
 - The button that hung under the auction house window is gone. The ForeverHours tab has the scan and a button for our window; `/fh` and the minimap icon still work.
 - Less empty space. Our window shows 8 rows instead of 7, and a short list is followed by one item's price history, best hours and normal price. **Cancelling** shows the same for the auction you click.
 
+- **Find** in our window now searches on our Shopping tab, where you can buy straight away.
+
 **Fixed since the beta**
+- Our auction house tabs no longer land on top of other addons' tabs, such as those of OneForAll and Cheap Upgrades. They carry on in the same row after the last tab, whoever made it. If they don't fit there, they go in a row underneath.
+- Clicking another addon's tab always shows its page, and you can go straight back and forth between its tabs and ours.
+- **Find** could make the game block using items from your bags while the auction house was open. It no longer switches Blizzard's page.
 - Changing the quantity right after pressing **Buy** could put the old, lower total on the **Confirm** button.
 - **Confirm** on the Selling tab could post the price from before your last change.
 - Posting several pieces of the same gear counts them up, and says how far it got if it stops.

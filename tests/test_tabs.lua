@@ -89,19 +89,15 @@ return function(T)
     W:Check()
   end)
 
-  test("tabs can be hidden, and get their own row when Auctionator has tabs too", function()
+  test("tabs can be hidden", function()
     local W, ns = Go()
     local ah = W.G.AuctionHouseFrame
-    local first = Button(ah, "Shopping")
-    local _, by = W:Rect(ah.AuctionsTab)
     W.G.ForeverHoursDB.settings.tabShop = false
     ns.Changed("settings") W:Advance(0.5)
     eq(Button(ah, "Shopping"), nil)
-    W.G.C_AddOns = { IsAddOnLoaded = function(n) return n == "Auctionator" end }
     W.G.ForeverHoursDB.settings.tabShop = true
     ns.Changed("settings") W:Advance(0.5)
-    local _, _, _, top = W:Rect(first)
-    assert(top <= by + 6, "below Blizzard's tabs")
+    assert(Button(ah, "Shopping"))
     W:Slash("tabs") eq(Button(ah, "Selling"), nil)
     W:Slash("tabs") assert(Button(ah, "Selling"))
     W:Check()

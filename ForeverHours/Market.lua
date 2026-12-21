@@ -217,15 +217,19 @@ function ns.SearchAH(key)
   local name = id and C_Item and C_Item.GetItemInfo and C_Item.GetItemInfo(id)
   if not name then ns.Print("item not loaded yet, try again in a second.") return end
   if not ns.ahOpen then ns.Print("open the auction house to search for " .. name .. ".") return end
-  if ns.ahTab == "shop" and ns.SearchFor({ { k = key } }, name) then return end   -- our own Shopping tab is open
-  local bar = AuctionHouseFrame and AuctionHouseFrame.SearchBar
-  local ok = bar and pcall(function()
-    if AuctionHouseFrame.SetDisplayMode and AuctionHouseFrameDisplayMode then
-      AuctionHouseFrame:SetDisplayMode(AuctionHouseFrameDisplayMode.Buy)
+  if ns.Setting("tabShop") and ns.OpenAHTab("shop") then ns.SearchFor({ { k = key } }, name) return end
+  -- Our Shopping tab is hidden: use Blizzard's. Never switch its page from here. Its right-click in your bags reads
+  -- which page is open, and the game blocks using items if an addon has set that.
+  local ah = AuctionHouseFrame
+  local onBuy = AuctionHouseFrameDisplayMode and ah and ah.GetDisplayMode and ah:GetDisplayMode() == AuctionHouseFrameDisplayMode.Buy
+  local ok = ah and ah.SearchBar and pcall(function()
+    ah.SearchBar:SetSearchText(name)
+    if onBuy then
+      ns.CloseAHTab()
+      ah.SearchBar:StartSearch()
+      ns.lastManualSearch = Now()
     end
-    bar:SetSearchText(name)
-    bar:StartSearch()
-    ns.lastManualSearch = Now()
   end)
+  if ok and not onBuy then ns.Print("to find " .. name .. ", click Blizzard's Buy tab and then Search.") end
   if not ok then ns.Print("search for: " .. name) end
 end
