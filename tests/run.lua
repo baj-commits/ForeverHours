@@ -273,5 +273,11 @@ test("bag items without history get the outside price, labelled", function()
   eq(rows[2].nodata, true, "no outside price either: still 'not enough data'")
 end)
 
+-------------------------------------------------------------------- the whole addon, in a mock client
+local here = arg[0]:match("^(.*[/\\])") or ""
+for _, f in ipairs({ "test_game.lua" }) do
+  dofile(here .. f)({ test = test, eq = eq, dir = dir, here = here })
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

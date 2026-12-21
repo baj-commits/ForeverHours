@@ -1,0 +1,23 @@
+-- Settings for luacheck (https://github.com/lunarmodules/luacheck): run "luacheck ForeverHours tests".
+std = "lua51"
+max_line_length = 160
+exclude_files = { "tests/forever_api.lua" }
+
+files["ForeverHours"] = {
+  globals = {
+    "ForeverHoursDB", "ForeverHours_OnCompartmentClick", "ForeverHours_SniperStepKey", "SlashCmdList",
+    "SLASH_FOREVERHOURS1", "SLASH_FOREVERHOURS2", "BINDING_HEADER_FOREVERHOURS",
+    "BINDING_NAME_FOREVERHOURS_SNIPERSTEP", "BINDING_NAME_FOREVERHOURS_TOGGLE",
+  },
+  read_globals = {
+    "Auctionator", "AuctionHouseFrame", "AuctionHouseFrameDisplayMode", "C_AddOns", "C_AuctionHouse", "C_Container",
+    "C_GameRules", "C_Item", "C_Map", "C_Timer", "ChatEdit_InsertLink", "ChatFrameUtil", "CreateFrame", "Enum",
+    "GameTooltip", "GetCVar", "GetCurrentRegion", "GetCursorPosition", "GetMinimapShape", "GetMinimapZoneText", "GetRealmName",
+    "GetServerTime", "GetSubZoneText", "GetTime", "GetZoneText", "ITEM_QUALITY_COLORS", "IsAltKeyDown", "IsModifiedClick",
+    "ItemLocation", "Minimap", "NUM_BAG_SLOTS", "NUM_TOTAL_EQUIPPED_BAG_SLOTS", "PlaySound", "SOUNDKIT", "STANDARD_TEXT_FONT", "TooltipDataProcessor",
+    "UIParent", "UISpecialFrames", "UnitExists", "UnitFactionGroup", "UnitFullName", "UnitName", "date", "debugprofilestop",
+    "hooksecurefunc", "time", "tinsert", "geterrorhandler",
+  },
+}
+files["tests"] = { globals = { "HIRES_CLOCK" }, std = "max" }
+files["tests/mock.lua"] = { max_line_length = false, ignore = { "212", "213", "432" } }   -- game callbacks keep their full argument lists
